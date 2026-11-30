@@ -24,7 +24,7 @@ with open(sys.argv[3]) as driver_manifest:
     assert manifest['driver'] == json.load(driver_manifest)['builtAgainstDriver']
 assert manifest['node'] == '24.22.1'
 PY
-image="git.in.encos.cn/container/ubuntu:emcli-ci-glibc2.28-20261123-v2-$arch"
+image="git.in.encos.cn/container/ubuntu:emcli-ci-glibc2.28-20261127-v2-$arch"
 docker build --platform "linux/$arch" \
   --build-arg "BASE_IMAGE=git.in.encos.cn/container/ubuntu:emd-ci-portable-glibc2.28-20261027-v1-$arch" \
   -t "$image" "$context"

@@ -20,7 +20,7 @@ Direct binary artifacts may lose Unix execute permissions during download: run `
 
 Normal builds consume a versioned, pre-provisioned environment. `scripts/ci/prepare.py` only validates its platform, versions, checksums and exact `pnpm-lock.yaml` digest; missing or stale environments fail immediately instead of downloading replacements. `pnpm install --offline --frozen-lockfile` consumes the image's dependency store, with Corepack networking disabled. Package tests require libcap tools already installed and never run apt/dnf. Windows never runs pip during ordinary builds.
 
-Linux uses `git.in.encos.cn/container/ubuntu:emcli-ci-glibc2.28-20261123-v2-{amd64,arm64}`. Each image extends the existing glibc 2.28 compiler image with `/opt/emcli-ci/20261123-v2`, which contains SHA-256-pinned Node 24.22.1 and matching headers, driver SDK 4.3.1, pnpm 12.15.0 and the platform-specific locked dependency store and pnpm supply-chain metadata cache. Windows uses `%USERPROFILE%/work/tools/emcli-ci/20261123-v2`, with matching Node and SDK headers, pnpm store and pywinpty 3.1.2. Windows retains the existing `ci-env.cmd`, Python and MinGW installation. The build generates import libraries from the locked Windows driver DLLs in a workspace copy of the SDK.
+Linux uses `git.in.encos.cn/container/ubuntu:emcli-ci-glibc2.28-20261127-v2-{amd64,arm64}`. Each image extends the existing glibc 2.28 compiler image with `/opt/emcli-ci/20261127-v2`, which contains SHA-256-pinned Node 24.22.1 and matching headers, driver SDK 4.3.3, pnpm 12.15.0 and the platform-specific locked dependency store and pnpm supply-chain metadata cache. Windows uses `%USERPROFILE%/work/tools/emcli-ci/20261127-v2`, with matching Node and SDK headers, pnpm store and pywinpty 3.1.2. Windows retains the existing `ci-env.cmd`, Python and MinGW installation. The build generates import libraries from the locked Windows driver DLLs in a workspace copy of the SDK.
 
 Dependency downloads are confined to the manual `.gitea/workflows/provision-ci.yml` workflow. It prepares Linux bundles on native amd64/arm64 runners and updates the Windows host environment. Linux artifacts contain `toolchain.tar.gz`; assemble and push each base image with:
 
@@ -78,10 +78,10 @@ A clean Linux checkout can verify dependency independence by running the entire 
 
 ```sh
 docker run --rm --network none -v "$PWD:/workspace" -w /workspace \
-  git.in.encos.cn/container/ubuntu:emcli-ci-glibc2.28-20261123-v2-amd64 \
+  git.in.encos.cn/container/ubuntu:emcli-ci-glibc2.28-20261127-v2-amd64 \
   bash scripts/ci/build-linux.sh
 ```
 
 On the Windows CI host, run `scripts/ci/build-windows.ps1` from a clean checkout. Packaging requires a Git checkout for provenance; it intentionally rejects incomplete SEA metadata. Local dirty builds can generate artifacts for testing, but cannot pass the clean-source publication gate.
 
-The `20261123-v2` environments include the pinned driver 4.3.1 SDK and matching dependency lock. The native package manifest records the SDK version used for CI builds.
+The `20261127-v2` environments include the pinned driver 4.3.3 SDK and matching dependency lock. The native package manifest records the SDK version used for CI builds.

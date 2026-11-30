@@ -102,3 +102,43 @@ test('native stress counts grouped PVT feedback under the signed child address',
   }finally{session.dispose()}
  }finally{runtime.dispose()}
 })
+
+test('native stress sends DexHand and ordinary motor commands every cycle without feedback',dexHandTestOptions,async()=>{
+ const runtime=await openRuntime()
+ try{
+  const interfaceName='stress-no-feedback'
+  const adapter=await createAdapter(runtime,{type:'Fake',id:interfaceName})
+  const bus=adapter.getBus(0),fake=adapter.getFakeAdapterControl()!
+  const physicalId=11
+  const firstJoint=physicalId|(1<<29),fifthJoint=physicalId|(5<<29)
+  await bus.getMotor(1)
+  await bus.getMotor(firstJoint,MotorModel.EC_DEXTEROUS_HAND,true)
+  await bus.getMotor(fifthJoint,MotorModel.EC_DEXTEROUS_HAND,true)
+  fake.enableCommandRecording(true)
+  fake.clearCommandRecords()
+  fake.setReplyMode(FakeReplyMode.Manual)
+  const target={adapterType:'Fake',interfaceName,busId:0}
+  const session=loadEmcliNative().stress({
+   motors:[
+    {...target,motorId:firstJoint,canfd:true},
+    {...target,motorId:1},
+    {...target,motorId:fifthJoint,canfd:true},
+   ],
+   periodMs:1,
+  })
+  try{
+   session.start()
+   await new Promise(resolve=>setTimeout(resolve,100))
+   const snapshot=session.stop(0)
+   const [first,ordinary,fifth]=snapshot.motors
+   assert.equal(snapshot.error,'')
+   assert.equal(snapshot.received,0)
+   assert.ok(ordinary.sent>=5,'the stress loop must run for several cycles')
+   assert.equal(first.sent,ordinary.sent,'missing feedback must not skip DexHand cycles')
+   assert.equal(fifth.sent,ordinary.sent)
+   const handFrames=fake.getRawMessageRecords().filter(record=>record.canId===physicalId)
+   assert.equal(handFrames.length,ordinary.sent,'each cycle must send one frame for this CAN ID')
+   assert.ok(handFrames.every(frame=>frame.data[0]===8&&frame.data[4*9]===8))
+  }finally{session.dispose()}
+ }finally{runtime.dispose()}
+})

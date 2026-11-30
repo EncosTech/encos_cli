@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "package": "@encos/emcli-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "nativeAbi": 1,
   "napi": 8,
-  "builtAgainstDriver": "4.3.1",
-  "driverPeerRange": ">=4.3.1 <4.4.0",
+  "builtAgainstDriver": "4.3.3",
+  "driverPeerRange": ">=4.3.3 <4.4.0",
   "platforms": {
     "linux-x64-gnu": "@encos/emcli-native-linux-x64-gnu",
     "linux-arm64-gnu": "@encos/emcli-native-linux-arm64-gnu",

@@ -10,7 +10,7 @@ function Run($command, [string[]]$arguments) {
     & $command @arguments
     if ($LASTEXITCODE -ne 0) { throw "$command failed with exit code $LASTEXITCODE" }
 }
-$env:EMCLI_CI_TOOLCHAIN_ROOT = Join-Path $env:USERPROFILE 'work/tools/emcli-ci/20261123-v2'
+$env:EMCLI_CI_TOOLCHAIN_ROOT = Join-Path $env:USERPROFILE 'work/tools/emcli-ci/20261127-v2'
 Run python @('scripts/ci/prepare.py')
 $config = Get-Content build/ci/environment.json -Raw | ConvertFrom-Json
 $env:PATH = (Split-Path $config.node) + ';' + $env:PATH

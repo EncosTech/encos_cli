@@ -139,7 +139,7 @@ main(process.argv.slice(2))
       error.message.includes('@encos/encos-driver-native')
     ) {
       console.error('Error: 缺少运行期驱动包 @encos/encos-driver-native。')
-      console.error('请安装 @encos/encos-driver-native 4.3.1。')
+      console.error('请安装 @encos/encos-driver-native 4.3.3。')
     } else {
       console.error(`Error: ${error instanceof Error ? error.message : String(error)}`)
     }

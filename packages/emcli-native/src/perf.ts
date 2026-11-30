@@ -405,7 +405,7 @@ class PlaySession implements NativePlaySession {
 export function loadEmcliNative(options: LoadEmcliNativeOptions = {}): EmcliNativeApi {
   const { path, addon } = loadAddon(options)
   return {
-    info: { version: '0.1.0', addonPath: path, abi: 1 },
+    info: { version: '0.1.1', addonPath: path, abi: 1 },
     slave(args, execute = true, timeoutMs = 3000) {
       return JSON.parse(addon.slave(JSON.stringify({ args, execute, timeoutMs })))
     },

@@ -242,36 +242,6 @@ struct StressMotor {
     std::shared_ptr<std::atomic<uint64_t>> received = std::make_shared<std::atomic<uint64_t>>(0);
 };
 
-struct StressGroup {
-    std::vector<size_t> motors;
-    const std::atomic<uint64_t>* feedback = nullptr;
-    Clock::time_point retryAt{};
-    uint64_t lastFeedback = 0;
-};
-
-std::vector<StressGroup> StressGroups(const std::vector<StressMotor>& motors,
-                                      const std::vector<size_t>& indices) {
-    constexpr uint32_t kPhysicalCanIdMask = (1U << kPhysicalCanIdBits) - 1U;
-    std::unordered_map<encos::Bus*, std::unordered_map<uint32_t, size_t>> groupIndices;
-    std::vector<StressGroup> groups(1);
-    for (const size_t index : indices) {
-        const auto& motor = motors[index];
-        if (!IsSubMotor(motor.resolved.motorId)) {
-            groups.front().motors.push_back(index);
-            continue;
-        }
-        const auto canId = static_cast<uint32_t>(motor.resolved.motorId) & kPhysicalCanIdMask;
-        const auto [group, inserted] = groupIndices[motor.resolved.bus].try_emplace(canId, groups.size());
-        if (inserted) {
-            // 同一网关回包含整组缓存。只跟踪一条反馈，避免同一回包释放多个周期。
-            groups.emplace_back().feedback = motor.received.get();
-        }
-        groups[group->second].motors.push_back(index);
-    }
-    if (groups.front().motors.empty()) groups.erase(groups.begin());
-    return groups;
-}
-
 struct StressSession {
     std::unique_ptr<SoftSyncScope> sync;
     bool stopped = false;
@@ -362,31 +332,24 @@ void StartStress(const json& config) {
     }
     session->started = Clock::now();
     for (auto& [adapter, indices] : byAdapter) {
+        // 普通帧会隔开驱动的子电机合帧，将它们排在子电机帧之前。
+        std::stable_partition(indices.begin(), indices.end(), [&](size_t index) {
+            return !IsSubMotor(session->motors[index].resolved.motorId);
+        });
         session->adapters.push_back(adapter);
         session->threads.emplace_back([sessionPtr = session.get(), adapter, period,
-                                       groups = StressGroups(session->motors, indices)]() mutable {
-            constexpr auto kGroupFeedbackTimeout = std::chrono::milliseconds(3);
+                                       indices = std::move(indices)] {
             auto next = Clock::now();
             while (!sessionPtr->stop.load(std::memory_order_relaxed)) {
                 try {
                     const auto now = Clock::now();
                     next += period * ((now - next) / period + 1);
-                    bool queued = false;
-                    for (auto& group : groups) {
-                        if (group.feedback) {
-                            const auto feedback = group.feedback->load(std::memory_order_relaxed);
-                            if (now < group.retryAt && feedback == group.lastFeedback) continue;
-                            group.lastFeedback = feedback;
-                            group.retryAt = now + kGroupFeedbackTimeout;
-                        }
-                        for (const size_t index : group.motors) {
-                            auto& motor = sessionPtr->motors[index];
-                            motor.resolved.motor->PVTControl<0>(0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
-                            motor.sent->fetch_add(1, std::memory_order_relaxed);
-                        }
-                        queued = true;
+                    for (const size_t index : indices) {
+                        auto& motor = sessionPtr->motors[index];
+                        motor.resolved.motor->PVTControl<0>(0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+                        motor.sent->fetch_add(1, std::memory_order_relaxed);
                     }
-                    if (queued) adapter->Commit();
+                    adapter->Commit();
                     std::this_thread::sleep_until(next);
                 } catch (const std::exception& ex) {
                     sessionPtr->SetError(ex.what());

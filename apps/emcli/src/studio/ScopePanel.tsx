@@ -105,14 +105,6 @@ export function StressSummary({ update }: { update: StressUpdate }) {
     ],
   ]
 
-  const joints = s.motors.filter((motor) => motor.motorId >>> 29)
-  if (joints.length && s.periodMs && s.measurementMs > 0) {
-    const rates = joints.map((motor) => (motor.sent * 1000) / s.measurementMs)
-    const min = number(Math.min(...rates)), max = number(Math.max(...rates))
-    const actual = min === max ? min : `${min}–${max}`
-    rows.push(['DexHand actual / set', `${actual} / ${number(1000 / s.periodMs)} Hz`])
-  }
-
   return (
     <Table
       rows={rows}

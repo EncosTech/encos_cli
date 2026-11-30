@@ -59,7 +59,7 @@ const client: StudioClient = {
   close: async () => {},
 }
 
-test('DexHand Stress shows actual rates alongside the requested rate', async () => {
+test('DexHand Stress shows the shared result metrics', async () => {
   const { app } = harness(
     <StressSummary
       update={{
@@ -67,12 +67,12 @@ test('DexHand Stress shows actual rates alongside the requested rate', async () 
         scope: { adapterKey: 'a' },
         running: false,
         snapshot: {
-          sent: 2305, received: 2305, periodMs: 1, elapsedMs: 1000, measurementMs: 1000,
-          drainMs: 0, drainAdditional: 0, outstandingBefore: 0, outstandingAfter: 0,
+          sent: 3000, received: 2970, periodMs: 1, elapsedMs: 1000, measurementMs: 1000,
+          drainMs: 0, drainAdditional: 0, outstandingBefore: 30, outstandingAfter: 30,
           motors: [
             { slaveId: 252, busId: 0, motorId: 5, sent: 1000, received: 1000 },
-            { slaveId: 252, busId: 0, motorId: 1 | (1 << 29), sent: 650, received: 650 },
-            { slaveId: 252, busId: 0, motorId: 2 | (7 << 29), sent: 655, received: 655 },
+            { slaveId: 252, busId: 0, motorId: 1 | (1 << 29), sent: 1000, received: 970 },
+            { slaveId: 252, busId: 0, motorId: 2 | (7 << 29), sent: 1000, received: 1000 },
           ],
           error: '', final: true,
         },
@@ -81,7 +81,10 @@ test('DexHand Stress shows actual rates alongside the requested rate', async () 
   )
 
   await wait()
-  assert.match(app.lastFrame() ?? '', /DexHand actual \/ set\s+650\.00–655\.00 \/ 1000\.00 Hz/)
+  const frame = app.lastFrame() ?? ''
+  assert.match(frame, /Lost \/ sent[^\n]*30\/3000 \(1\.00%\)/)
+  assert.match(frame, /Received \/ s[^\n]*2970 \/ 2970\.00/)
+  assert.doesNotMatch(frame, /DexHand actual \/ set/)
 })
 
 test('stress continues across Statistic monitoring and stops when returning to Bench', async () => {
