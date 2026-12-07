@@ -35,7 +35,7 @@
     "test:firmware": "node scripts/test-firmware.mjs"
   },
   "peerDependencies": {
-    "@encos/encos-driver-native": ">=4.3.3 <4.4.0"
+    "@encos/encos-driver-native": ">=4.3.4 <4.4.0"
   },
   "optionalDependencies": {
     "@encos/emcli-native-linux-x64-gnu": "0.1.1",

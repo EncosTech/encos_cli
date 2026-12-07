@@ -193,8 +193,8 @@ importers:
         version: 8.3.0
     devDependencies:
       '@encos/encos-driver-native':
-        specifier: 4.3.3
-        version: 4.3.3
+        specifier: 4.3.4
+        version: 4.3.4
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.5
@@ -217,8 +217,8 @@ importers:
   packages/emcli-native:
     dependencies:
       '@encos/encos-driver-native':
-        specifier: '>=4.3.3 <4.4.0'
-        version: 4.3.3
+        specifier: '>=4.3.4 <4.4.0'
+        version: 4.3.4
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
@@ -236,17 +236,17 @@ packages:
     resolution: {integrity: sha512-cUD0PT0YX+rImRhfn7BfMRduP/tX/Zqt/N0dHlAyn2RlcJssCb5KsCJkhln61eh9vuJDkH8wKn3L8zJzzWXPFg==}
     engines: {node: '>=18'}
 
-  '@encos/encos-driver-native-linux-arm64-gnu@4.3.3':
-    resolution: {integrity: sha512-M4EbSKPSYouTt35GT2d5vj5CPNUrvlP9A8EauDkGrGQODXQDXfdsdAxUJ2K2MGWmcXJFbaUM9ts5mQArHDC9xQ==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native-linux-arm64-gnu/-/4.3.3/encos-driver-native-linux-arm64-gnu-4.3.3.tgz}
+  '@encos/encos-driver-native-linux-arm64-gnu@4.3.4':
+    resolution: {integrity: sha512-wb+Bn6GzZiLpyf2Ne+sN2zXMPyv+V+yk2fLwr8ftiG4yxaZN7lGt1INORv5AUdMGeufrG5MXVM9hO9xKN1tPGg==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native-linux-arm64-gnu/-/4.3.4/encos-driver-native-linux-arm64-gnu-4.3.4.tgz}
 
-  '@encos/encos-driver-native-linux-x64-gnu@4.3.3':
-    resolution: {integrity: sha512-CYwEbZ5y4Jsut4A+jxSeg/dAo5752ucLe/O64orBw3zzvzqRmYEmE4HiFirUQeDAOBH9y++DC16WdclUm3ZMUg==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native-linux-x64-gnu/-/4.3.3/encos-driver-native-linux-x64-gnu-4.3.3.tgz}
+  '@encos/encos-driver-native-linux-x64-gnu@4.3.4':
+    resolution: {integrity: sha512-3Za1dwr5ViLqq/o9d+yXjGDwnGHjt5P8w3yJBToCJh+4DIvi2utdv0T1oIv4O9FCXRumz9sPzZU1lznnGM3Plw==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native-linux-x64-gnu/-/4.3.4/encos-driver-native-linux-x64-gnu-4.3.4.tgz}
 
-  '@encos/encos-driver-native-win32-x64@4.3.3':
-    resolution: {integrity: sha512-rgNJlTo4g/9jaB9CIrDTy1it1wQhiNwiD7l52ZFZf/CY1+2WYzI0pnZcIqZ2IQqFhazJveboEBB0OgHIJS+0HQ==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native-win32-x64/-/4.3.3/encos-driver-native-win32-x64-4.3.3.tgz}
+  '@encos/encos-driver-native-win32-x64@4.3.4':
+    resolution: {integrity: sha512-KjsgNzfHHzjjySA4Fd0jp8DU18DCUIEIwAlAYqv03KJNe0w6wQ1ZEQIY2kckq4v2tyXfm2eILEX1VIvZ1JSZzQ==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native-win32-x64/-/4.3.4/encos-driver-native-win32-x64-4.3.4.tgz}
 
-  '@encos/encos-driver-native@4.3.3':
-    resolution: {integrity: sha512-8Y313/9fov9FudBU/BJdCNpgWEozRAjxLGNvufVVfgcy1JVFWP8aovdYRdYncVsrnY6dBj6kPda/XFo5b0QPAw==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native/-/4.3.3/encos-driver-native-4.3.3.tgz}
+  '@encos/encos-driver-native@4.3.4':
+    resolution: {integrity: sha512-ZNR9YQrf/nai4FC3HI2iz1Pu4rIKtBojeHLQIxL+jpwzkrrMPyBuR50EM5nVC1axq+TyZCRT6V9+t5Kg6DchBQ==, tarball: https://git.in.encos.cn/api/packages/packages/npm/%40encos%2Fencos-driver-native/-/4.3.4/encos-driver-native-4.3.4.tgz}
 
   '@esbuild/aix-ppc64@0.27.7':
     resolution: {integrity: sha512-EKX3Qwmhz1eMdEJokhALr0YiD0lhQNwDqkPYyPhiSwKrh7/4KRjQc04sZ8db+5DVVnZ1LmbNDI1uAMPEUBnQPg==}
@@ -1128,20 +1128,20 @@ snapshots:
       ansi-styles: 6.2.3
       is-fullwidth-code-point: 5.1.0
 
-  '@encos/encos-driver-native-linux-arm64-gnu@4.3.3':
+  '@encos/encos-driver-native-linux-arm64-gnu@4.3.4':
     optional: true
 
-  '@encos/encos-driver-native-linux-x64-gnu@4.3.3':
+  '@encos/encos-driver-native-linux-x64-gnu@4.3.4':
     optional: true
 
-  '@encos/encos-driver-native-win32-x64@4.3.3':
+  '@encos/encos-driver-native-win32-x64@4.3.4':
     optional: true
 
-  '@encos/encos-driver-native@4.3.3':
+  '@encos/encos-driver-native@4.3.4':
     optionalDependencies:
-      '@encos/encos-driver-native-linux-arm64-gnu': 4.3.3
-      '@encos/encos-driver-native-linux-x64-gnu': 4.3.3
-      '@encos/encos-driver-native-win32-x64': 4.3.3
+      '@encos/encos-driver-native-linux-arm64-gnu': 4.3.4
+      '@encos/encos-driver-native-linux-x64-gnu': 4.3.4
+      '@encos/encos-driver-native-win32-x64': 4.3.4
 
   '@esbuild/aix-ppc64@0.27.7':
     optional: true

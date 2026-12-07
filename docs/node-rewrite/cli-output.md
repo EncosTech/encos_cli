@@ -171,7 +171,7 @@ success
 
 ```console
 $ emcli pms show Ethercat:enx6c1ff7bd2e87:0:1
-item        enabled   value
+item        stopped   value
 V48_1                 
 V48_2                 
 V48_3                 
@@ -184,6 +184,8 @@ battery_soc
 battery_voltage       
 battery_current       
 ```
+
+`stopped` 列中的 `yes` 表示对应 V48 通道过流或急停。
 
 `enable`/`disable`：
 

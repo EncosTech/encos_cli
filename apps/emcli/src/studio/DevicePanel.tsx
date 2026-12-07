@@ -60,7 +60,7 @@ export function DevicePanel({device,sample,run,enabled,width}:{device:DeviceAddr
  }else if(device.kind==='pms'){
   const s=sample?.kind==='pms'?sample.status:undefined
   controls=<Box gap={1} flexShrink={0} alignItems="flex-end"><Dropdown multiple label="Channels" width={Math.max(18,Math.min(40,width-30))} values={channels} options={Array.from({length:6},(_,i)=>({value:String(i),label:`V48_${i+1}`}))} onChange={setChannels}/><Button size="medium" variant="success" label="Enable" disabled={!enabled} onPress={()=>void act({kind:'pms',operation:'channels',channels:channels.map(Number),enabled:true})}/><Button size="medium" variant="danger" label="Disable" disabled={!enabled} onPress={()=>void act({kind:'pms',operation:'channels',channels:channels.map(Number),enabled:false})}/></Box>
-  parameters=<TwoColumns fallbackWidth={width}><Section title="48 V channels"><Rows rows={Array.from({length:6},(_,i)=>[[`V48_${i+1} enabled`,s?.v48ChannelEnabled[i]],[`V48_${i+1} current (A)`,s?.v48Currents[i]]] as Array<[string,unknown]>).flat()}/></Section><Section title="Power"><Rows rows={[
+  parameters=<TwoColumns fallbackWidth={width}><Section title="48 V channels"><Rows rows={Array.from({length:6},(_,i)=>[[`V48_${i+1} overcurrent/E-stop`,s?.v48ChannelStop[i]],[`V48_${i+1} current (A)`,s?.v48Currents[i]]] as Array<[string,unknown]>).flat()}/></Section><Section title="Power"><Rows rows={[
    ['V19_1 current (A)',s?.v19Currents[0]],['V19_2 current (A)',s?.v19Currents[1]],['V5 current (A)',s?.v5Current],['Battery SOC (%)',s?.batterySoc],['Battery voltage (V)',s?.batteryVoltage],['Battery current (A)',s?.batteryCurrent],
   ]}/></Section></TwoColumns>
  }else{

@@ -21,8 +21,8 @@ import zipfile
 from prepare import DRIVER, NODE, ROOT
 
 PINS = {
-    'libencosdriver_4.3.3_linux-glibc2.28_amd64.tar.gz': 'ee31b7f16e771654b20994dcc60c231f2d5d09f70b829c4cdd17c60eb84bff35',
-    'libencosdriver_4.3.3_linux-glibc2.28_arm64.tar.gz': '8a81bb37e549f0f8742e96b916d2cd3c19b84bcaa08c0d8a0582f7bd298920fb',
+    'libencosdriver_4.3.4_linux-glibc2.28_amd64.tar.gz': '24843631f61c6cb2d8994f6c9b20da036e9f0912c7485e94560f730e33d72384',
+    'libencosdriver_4.3.4_linux-glibc2.28_arm64.tar.gz': '3f121fb0538103ddc2464d8a1eb3dfa603bb3fc560357f1c4ca24674f8156623',
     'node-v24.22.1-linux-x64.tar.xz': '6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6',
     'node-v24.22.1-linux-arm64.tar.xz': 'dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e',
     'node-v24.22.1-win-x64.zip': 'd2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5',

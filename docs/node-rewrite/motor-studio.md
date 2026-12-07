@@ -94,6 +94,7 @@ Windows 单文件已验证 Fake TUI 启动、驱动子进程及双 Ctrl+C 退出
 - Stress 顶部运行信息用表格展示；统计树为 Adapter → Slave → Bus → Motor，每行名称后显示 `lost/sent (loss%)`，父节点汇总子节点数据，Motor 不再有子节点。Slave / Bus 测试隐藏上层节点，保留测试范围自身为根。运行中的丢包统计包含尚未返回的请求，停止 drain 后为最终结果。
 - Adapter 级测试覆盖该适配器所有普通从站的已登记电机，跳过 Glove 从站，结果缓存与 Slave 0 独立。
 - IMU / Battery / PMS 参数分为并排两栏，Glove 用一张表显示 F0–F4 行、Enc 0–9 列；两栏内容在窄终端自动纵向排列，大表保留水平滚动。PMS 操作区同一行按 Channels、单行 Enable、单行 Disable 排列。
+- PMS 面板的 `48 V channels` 区域逐路显示 `V48_1` 至 `V48_6` 的 `overcurrent/E-stop`（过流／急停）指示，依次对应 `0x18F0FFF2` 首字节的 bit 0–5。对应位置位时显示 `Yes`，清零时显示 `No`，无有效状态时显示 `—`。
 
 - EtherCAT / EthercatIGH 建立拓扑及 ReScan Motors 时，在电机探测之前识别恰有 5 条不同 Bus 的从站，自动建立原生 Glove 句柄并隐藏其 Bus；重复扫描不会重复添加。手工 Add Glove 保留，已有手工设备的从站不会被自动覆盖。删除自动 Glove 后，再次重扫会重新识别。
 - Glove 操作第一行只有单行 Calibrate all；第二行左侧是 Finger、Encoder 和单行 Calibrate encoder，右侧是 Encoder mask 与单行 Calibrate mask。空间不足时右侧转到下一行，输入和选择保持不变。
@@ -200,8 +201,8 @@ registers are not part of this public contract. No statistics request commits mo
 
 ### Driver delivery requirement
 
-CLI and emcli-native require `@encos/encos-driver-native >=4.3.3 <4.4.0`, with
-development and CI builds pinned to **4.3.3**. This includes
+CLI and emcli-native require `@encos/encos-driver-native >=4.3.4 <4.4.0`, with
+development and CI builds pinned to **4.3.4**. This includes
 `BaseAdapter::GetStatistics()` and the typed `AdapterWrapper.getStatistics()`
 API. DexHand requires a driver build with the `getDexHand()` API.
 

@@ -2,7 +2,7 @@
 
 import {jsonMode,jsonSample,setJsonResult} from '../json-output.js'
 
-import { LogLevel, PmsCommand } from '@encos/encos-driver-native'
+import { LogLevel, PmsCommand, type PmsStatus } from '@encos/encos-driver-native'
 
 import { rejectUnknownFlags, type ParsedArgs } from '../args.js'
 import { Interrupt, sleep } from '../async.js'
@@ -80,29 +80,21 @@ export async function runPms(args: ParsedArgs): Promise<number> {
   }
 }
 
-function line(name: string, enabled: string, value: string): string {
-  return name.padEnd(12) + enabled.padEnd(10) + value
+function line(name: string, stopped: string, value: string): string {
+  return name.padEnd(12) + stopped.padEnd(10) + value
 }
 
 function value(value: number | undefined): string {
   return value === undefined ? '' : formatCliFloat(value)
 }
 
-function buildReport(status: {
-  v48ChannelEnabled: boolean[]
-  v48Currents: number[]
-  v19Currents: number[]
-  v5Current: number
-  batterySoc: number
-  batteryVoltage: number
-  batteryCurrent: number
-} | undefined): string {
-  const lines = ['item'.padEnd(12) + 'enabled'.padEnd(10) + 'value']
+function buildReport(status: PmsStatus | undefined): string {
+  const lines = [line('item', 'stopped', 'value')]
   for (let index = 0; index < 6; index += 1) {
     lines.push(
       line(
         `V48_${index + 1}`,
-        status === undefined ? '' : status.v48ChannelEnabled[index] ? 'yes' : 'no',
+        status === undefined ? '' : status.v48ChannelStop[index] ? 'yes' : 'no',
         value(status?.v48Currents[index]),
       ),
     )

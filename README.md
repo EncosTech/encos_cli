@@ -9,9 +9,9 @@ Encos Motor Debugger 的 Node.js 重写版。
 ## 依赖
 
 - Node.js >= 22
-- `@encos/encos-driver-native` 4.3.3（含当前平台包）
+- `@encos/encos-driver-native` 4.3.4（含当前平台包）
 - Linux glibc >= 2.28（x64 / arm64）或 Windows x64
-- 构建原生模块时需要本地 `encos_driver` SDK（当前基线 4.3.3）
+- 构建原生模块时需要本地 `encos_driver` SDK（当前基线 4.3.4）
 
 ## 结构
 
@@ -58,7 +58,7 @@ pnpm --filter @encos/emcli tui --demo
 
 ### DexHand
 
-使用带 DexHand 接口的 Encos driver 4.3.3 和与其匹配的原生性能模块。
+使用带 DexHand 接口的 Encos driver 4.3.4 和与其匹配的原生性能模块。
 在设备树选中总线，从该总线的菜单选择 **Add DexHand**，输入十进制或十六进制基址。
 界面会展开为一个 DexHand 和 20 个关节电机，按基址起的三个 CAN ID 分成 7、7、6 槽。
 创建关节时直接加载 `EC_DEXTEROUS_HAND` 型号的预置参数。
