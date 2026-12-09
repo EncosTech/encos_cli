@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { BatchControl } from './batch-control.js'
 import { MotorControlLoop } from './motor-control.js'
 import {
+  CanFrameFlag,
   MotorCommunicationMode,
   LogLevel,
   type Runtime,
@@ -25,7 +26,7 @@ import { readValue } from '../commands/config.js'
 import { degreesToRadians } from '../format.js'
 import { scanAdapter } from './scan.js'
 import { discoverGloves } from './glove-discovery.js'
-import { Performance } from './performance.js'
+import { Performance, testMotors } from './performance.js'
 import { Peripherals } from './peripherals.js'
 import { availableGloveSlaves, availableDeviceBuses, busKey, hexId, isEthercat, parseDeviceId } from './devices.js'
 import {
@@ -36,7 +37,7 @@ import {
   parseDexHandSetting,
 } from './dex-hand.js'
 import { validateTiming, timingEnvelope } from './bus-timing.js'
-import { SerialQueue } from '../async.js'
+import { SerialQueue, sleep } from '../async.js'
 import { supportsDexHandJointSetting, validateControl, validateSetting, SETTINGS } from './catalog.js'
 import type {
   AdapterInfo,
@@ -431,8 +432,48 @@ export class NativeSession {
           this.controlLoop.select()
           this.publish()
 
+          if (request.type === 'bench' && request.tsn) {
+            if (entry.info.type !== 'Ethernet') throw new Error('PIN and TSN require Ethernet')
+            if (request.tsn.enabled || request.tsn.sample_every) {
+              // Gate and sampling belong to the XDP session. Release the Studio owner before
+              // opening the Bench profile, then rebuild the original native device handles.
+              testMotors(entry.info, request.scope, request.motorKeys)
+              const original = entry.info.timing ?? {}
+              entry.adapter.dispose()
+              let opened = false
+              let failure: unknown
+              try {
+                this.emit({ type: 'log', level: 'info', message: 'Switching Ethernet to the Bench profile…' })
+                await this.openBenchAdapter(entry, {...original,tsn:request.tsn})
+                opened = true
+                return this.performance.bench(entry.info, request.scope, request.motorKeys, request.tsn)
+              } catch (error) {
+                failure = error
+                throw error
+              } finally {
+                if (opened) entry.adapter.dispose()
+                try {
+                  this.emit({ type: 'log', level: 'info', message: 'Restoring the Studio Ethernet session…' })
+                  await this.openBenchAdapter(entry, original)
+                } catch (restoreError) {
+                  this.adapters.delete(entry.info.key)
+                  for (const m of entry.info.motors) {
+                    this.motors.delete(m.key)
+                    if (this.selected === m.key) this.selected = undefined
+                  }
+                  for (const d of entry.info.devices) {
+                    this.dexHands.delete(d.key)
+                    if (this.watching === d.key) this.watching = undefined
+                  }
+                  this.peripherals.forget(entry.info.devices.map(d=>d.key))
+                  this.publish()
+                  throw new Error([failure && message(failure), `Could not restore Ethernet adapter: ${message(restoreError)}`].filter(Boolean).join('\n'))
+                }
+              }
+            }
+          }
           return request.type === 'bench'
-            ? this.performance.bench(entry.info, request.scope, request.motorKeys)
+            ? this.performance.bench(entry.info, request.scope, request.motorKeys, request.tsn)
             : this.performance.start(
                 entry.info,
                 request.scope,
@@ -1461,6 +1502,50 @@ export class NativeSession {
 
       this.publish()
 
+      throw error
+    }
+  }
+
+  private async openBenchAdapter(entry: ActiveAdapter, timing: AdapterTiming) {
+    const {info} = entry
+    // The gateway retains the previous UDP peer for 5 s after its last packet.
+    // NM also withdraws the old session's volatile address/route asynchronously.
+    await sleep(5200)
+    const buses: Record<string, AdapterTiming> = {}
+    for (const [key, fields] of Object.entries(info.busTiming ?? {})) {
+      const [slaveId, busId] = JSON.parse(key) as [number | null, number]
+      buses[`${slaveId ?? 0}:${busId}`] = fields
+    }
+    const profile = Object.keys(buses).length ? { ...timing, buses } : timing
+    const open = () => createAdapter(this.runtime!, { type: info.type, id: info.interfaceName }, profile, LogLevel.Warn)
+    let adapter: AdapterWrapper
+    try {
+      adapter = await open()
+    } catch (error) {
+      if (!/Ethernet route to .*Kernel route lookup: Network is unreachable/.test(message(error))) throw error
+      await sleep(1000)
+      adapter = await open()
+    }
+    try {
+      for (const device of info.devices) {
+        if (device.kind === 'dexhand') {
+          const bus = device.slaveId === null ? adapter.getBus(device.busId!) : adapter.getBus(device.slaveId,device.busId!)
+          this.dexHands.set(device.key,createDexHand(bus,this.runtime!,device.deviceId))
+        } else this.peripherals.add(device,adapter)
+      }
+      for (const m of info.motors) {
+        const bus = m.slaveId === null ? adapter.getBus(m.busId) : adapter.getBus(m.slaveId,m.busId)
+        const motor = await bus.getMotor(m.motorId, {
+          ...(m.dexHandKey ? {model:this.runtime!.stringToMotorModel('EC_DEXTEROUS_HAND')} :
+            m.properties ? {properties:m.properties} : {}),
+          canfd: m.canfd || Boolean(m.dexHandKey),
+          frameFlags: m.eff ? CanFrameFlag.Eff : 0,
+        })
+        this.motors.set(m.key,motor)
+      }
+      entry.adapter = adapter
+    } catch (error) {
+      adapter.dispose()
       throw error
     }
   }

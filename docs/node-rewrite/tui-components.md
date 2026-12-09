@@ -139,7 +139,7 @@ import { Card, Button, Tabs, Dropdown, TreeList, Table, LineChart } from './tui/
 Ctrl+A 可全选。复制保留选区，不修改输入值；密码输入框不复制内容。
 Ctrl+C 仍用于退出 Gallery。
 
-复制通过终端 OSC 52 写入系统剪贴板，要求终端支持并允许该操作。
+本地桌面会调用系统剪贴板工具。Linux Wayland 使用 `wl-copy`，X11 使用 `xclip` 或 `xsel`，macOS 使用 `pbcopy`。远程会话或本地工具不可用时，通过 OSC 52 请求终端复制。
 终端自带的 Ctrl+Shift+C 通常复制的是终端选区，并不会把按键交给应用，
 需要将该组合键透传为 CSI-u 序列 `ESC [ 99 ; 6 u`。例如 Kitty 的配置为：
 
@@ -204,8 +204,8 @@ store.dispose()
   历史按 ID 锚定，锚点被淘汰时回到剩余最旧记录。
 - 方向键按记录导航；PageUp/PageDown 翻页；Home 到顶部；日志卡片不绑定 End。
   Shift＋方向键、Shift＋Home 或鼠标拖动选择记录范围。
-- Ctrl+Shift+C 复制选区，无选区时复制当前记录；右键优先复制选区，无选区时复制所点记录。默认通过 OSC 52 输出，
-  沿用上文终端透传要求；`onCopy(entries)` 可接管复制并返回 Promise，完成后通知成功，抛错或拒绝时通知失败。
+- 日志获得焦点后，按 `y` 或 Ctrl+Shift+C 复制所选完整记录。右键复制多条选中的记录，单条时复制所点的记录。
+  `onCopy(entries)` 可接管复制并返回 Promise，完成后通知成功，抛错或拒绝时通知失败。
 - 入库时清除 ANSI/OSC 和其他终端控制字符。日志按接收顺序追加，不根据时间戳重新排序。
 - Gallery 新增 Logs 页：级别筛选、正文搜索、Add log、Add 100、Clear。
 
@@ -214,9 +214,9 @@ store.dispose()
 
 
 复制通知由 NotificationProvider 提供，所有文案为英文。OSC 52 不返回成功确认，
-默认提示 “Copy request sent to terminal”；自定义复制回调完成后提示 “Copied to clipboard”，
+使用该协议时提示 “Copy request sent to terminal”。系统工具或自定义复制回调完成后提示 “Copied to clipboard”，
 失败时提示 “Could not copy to clipboard”。输入框右键保留选区和光标，无选区或密码输入框不复制。
-终端需将右键事件交给应用；若终端自身拦截右键菜单，应用无法收到该事件。
+错误通知可点 Expand，再点 Copy all 复制含换行的全部正文。详情中拖选后右键可只复制选区。终端拦截右键或 Ctrl+Shift+C 时，可用 Copy all 和日志的 `y` 键。
 
 ### 菜单最大高度与滚动导航
 

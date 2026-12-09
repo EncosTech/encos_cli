@@ -347,12 +347,181 @@ test('EtherCAT slave offers only Bench and Stress while glove hides its buses',a
 test('adapter offers Bench and Stress for the entire adapter',async()=>{
  const {app,logs,requests,click}=harness();await settle();await settle()
  await click('Fake · demo');await click('Start test')
+ assert.doesNotMatch(app.lastFrame()??'',/PIN sampling|TSN gate/)
  assert.ok(requests.some(r=>r.type==='bench'&&r.scope.adapterKey==='adapter'&&r.scope.slaveId===undefined&&r.scope.busId===undefined))
  await click('Stress');await click('Start test')
  assert.ok(requests.some(r=>r.type==='stress-start'&&r.scope.slaveId===undefined))
  assert.doesNotMatch(app.lastFrame()??'',/Apply timing/)
  logs.dispose()
 })
+
+test('View menu reopens on the current view for keyboard selection', async()=>{
+ const {app,logs,requests,click,mouse}=harness();await settle();await settle()
+ await click('View');await click('Batch')
+ await click('View');assert.match(app.lastFrame()??'',/✓ Batch/)
+ app.stdin.write('\r');await settle()
+ assert.match(app.lastFrame()??'',/\[ \] Motor 1/)
+ assert.deepEqual(requests.filter(r=>r.type==='view').map(r=>r.view),['batch'])
+ await click('View');await click('Play');await click('View')
+ app.stdin.write('\u001b[A');await settle();app.stdin.write('\r');await settle()
+ assert.equal(requests.filter(r=>r.type==='view').at(-1)?.view,'batch')
+ await click('View')
+ const lines=(app.lastFrame()??'').split('\n')
+ const y=lines.findIndex(line=>line.includes('Single'))
+ mouse({action:'move',button:'left',x:lines[y].indexOf('Single')+1,y});await settle()
+ app.stdin.write('\r');await settle()
+ assert.equal(requests.filter(r=>r.type==='view').at(-1)?.view,'single')
+ logs.dispose()
+})
+
+test('Batch opens Bench for its one checked Ethernet motor among siblings on the same bus',async()=>{
+ const state=structuredClone(initial), adapter=state.adapters[0]
+ adapter.type='Ethernet';adapter.buses[0].slaveId=249;adapter.motors[0].slaveId=249
+ adapter.motors.push({...adapter.motors[0],key:'motor2',motorId:2})
+ const reason='PIN sampling unavailable on enp3s0 (driver: r8169): missing: PTP hardware clock (PHC)'
+ const {app,logs,requests,click,emit}=harness({state,request:async r=>{
+  if(r.type==='bench' && r.motorKeys?.includes('motor2')) throw new Error(reason)
+ }})
+ await settle();await settle();await click('View');await click('Batch')
+ await click('Motor 1 0x01');assert.match(app.lastFrame()??'',/\[✓\] Motor 1/)
+ await click('Bench');assert.match(app.lastFrame()??'',/PIN sampling/)
+ await click('PIN sampling');await click('Start test')
+ const bench=requests.filter(r=>r.type==='bench').at(-1)
+ assert.deepEqual(bench?.motorKeys,['motor']);assert.equal(bench?.tsn?.sample_every,100)
+ assert.deepEqual(bench?.scope,{adapterKey:'adapter',slaveId:249,busId:0,motorKey:'motor'})
+ const row={periodMs:2,count:1,attempts:1,lost:0,status:'OK',meanUs:73.25,p1Us:1,p5Us:1,p50Us:1,p95Us:1,p99Us:1,opsPerSecond:1,errorPercent:0}
+ emit({type:'performance',update:{kind:'bench',scope:bench!.scope,running:false,rows:[row]}});await settle()
+ assert.match(app.lastFrame()??'',/73\.25/)
+ await click('Motor 2');assert.doesNotMatch(app.lastFrame()??'',/73\.25|Start test/)
+ await click('Motor 1');assert.match(app.lastFrame()??'',/Start test/);assert.doesNotMatch(app.lastFrame()??'',/73\.25/)
+ await click('Start test');assert.deepEqual(requests.filter(r=>r.type==='bench').at(-1)?.motorKeys,['motor2'])
+ assert.match(app.lastFrame()??'',/driver: r8169/);assert.match(app.lastFrame()??'',/PHC/)
+ await click('Control');assert.match(app.lastFrame()??'',/Apply PVT/)
+ logs.dispose()
+})
+
+test('Ethernet Bench starts with no gate request, and sends independent PIN and gate settings',async()=>{
+ const state=structuredClone(initial)
+ state.adapters[0].type='Ethernet'
+ const {app,logs,requests,click,emit,mouse}=harness({state,request:async r=>{
+  if(r.type==='bench' && r.tsn?.enabled===false) throw new Error('External gate is in use')
+ }})
+ await settle();await settle();await click('Ethernet · demo')
+ assert.match(app.lastFrame()??'',/\[ \] PIN sampling/)
+ assert.match(app.lastFrame()??'',/│ No gate request +▼ +│/)
+ await click('Start test')
+ const latest=()=>requests.filter((r):r is Extract<Request,{type:'bench'}>=>r.type==='bench').at(-1)
+ assert.equal(latest()?.tsn,undefined)
+ const row={periodMs:10,count:1,attempts:1,lost:0,status:'OK',meanUs:42,p1Us:42,p5Us:42,p50Us:42,p95Us:42,p99Us:42,opsPerSecond:1,errorPercent:0}
+ const scope={adapterKey:'adapter'}
+ assert.doesNotMatch(app.lastFrame()??'',/Segment \(µs\)/)
+ emit({type:'performance',update:{kind:'bench',scope,running:false,rows:[
+   {...row,pinSegments:[[1,1,1,1,1,1],null,null,null,[5,5,5,5,5,5],null,[7,7,7,7,7,7]],pinTotal:Array(6).fill(28)},
+ ]}})
+ await settle()
+ for(let i=0;i<8 && !app.lastFrame()?.includes('T1 → T8');i++) {
+  mouse({action:'wheel',button:'wheel-down',x:75,y:15})
+  await settle()
+ }
+ assert.match(app.lastFrame()??'',/1 → 2.*1\.00/)
+ assert.match(app.lastFrame()??'',/2 → 3.*—/)
+ assert.match(app.lastFrame()??'',/7 → 8.*7\.00/)
+ assert.match(app.lastFrame()??'',/T1 → T8.*28\.00/)
+ emit({type:'performance',update:{kind:'bench',scope,running:false,rows:[row]}})
+ await settle()
+ assert.doesNotMatch(app.lastFrame()??'',/Segment \(µs\)/)
+ await click('PIN sampling');await click('No gate request');await click('Explicit off');await click('Start test')
+ assert.deepEqual(latest()?.tsn,{enabled:false,sample_every:100})
+ assert.ok(!Object.hasOwn(latest() ?? {}, 'periodMs'))
+ assert.match(app.lastFrame()??'',/External gate is in use/)
+ await click('Explicit off');await click('On');await click('Start test')
+ const gateRow = (app.lastFrame() ?? '').split('\n').find(line => line.includes('TSN gate'))
+ assert.match(gateRow ?? '', /TSN gate.*Period \(µs\).*Window \(%\).*Guard \(µs\).*Phase \(µs\)/)
+ assert.deepEqual(latest()?.tsn,{enabled:true,sample_every:100,period_us:1000,motor_window_bp:5500,guard_us:50})
+ logs.dispose()
+})
+
+test('Ethernet Bench PIN report follows mouse and keyboard row selection', async () => {
+ const state = structuredClone(initial)
+ state.adapters[0].type = 'Ethernet'
+ const {app, logs, click, emit} = harness({state})
+ Object.defineProperty(app.stdout, 'rows', {value:60,configurable:true}); app.stdout.emit('resize')
+ await settle(); await settle(); await click('Ethernet · demo')
+ const row = {periodMs:10,count:1,attempts:1,lost:0,status:'OK',meanUs:10.91,p1Us:1,p5Us:1,p50Us:1,p95Us:1,p99Us:1,opsPerSecond:1,errorPercent:0}
+ const pin = (value: number) => ({
+  pinSegments: Array.from({length:7}, () => Array(6).fill(value)),
+  pinTotal: Array(6).fill(value * 7),
+ })
+ emit({type:'performance',update:{kind:'bench',scope:{adapterKey:'adapter'},running:false,rows:[
+  {...row,...pin(101)},
+  {...row,periodMs:5,meanUs:5.91},
+  {...row,...pin(111),periodMs:1,meanUs:1.91},
+ ]}})
+ await settle()
+ assert.match(app.lastFrame()??'',/1 → 2.*101\.00/)
+ await click('1.91')
+ assert.match(app.lastFrame()??'',/1 → 2.*111\.00/)
+ assert.doesNotMatch(app.lastFrame()??'',/PIN results by Bench period|101\.00/)
+
+ app.stdin.write('\u001b[A'); await settle()
+ assert.doesNotMatch(app.lastFrame()??'',/Segment \(µs\)|111\.00/)
+ app.stdin.write('\u001b[A'); await settle()
+ assert.match(app.lastFrame()??'',/1 → 2.*101\.00/)
+ logs.dispose()
+})
+
+test('PIN Bench selects a sampling interval beside the checkbox and stays disabled until the request settles', async () => {
+ const state = structuredClone(initial)
+ state.adapters[0].type = 'Ethernet'
+ const {promise: initialization, reject} = Promise.withResolvers<void>()
+ let first = true
+ const {app, logs, requests, click, emit} = harness({state, request: async request => {
+  if (request.type === 'bench' && first) {
+   first = false
+   await initialization
+  }
+ }})
+ await settle(); await settle(); await click('Ethernet · demo')
+ assert.doesNotMatch(app.lastFrame() ?? '', /100 records/)
+ await click('PIN sampling')
+ const frame = app.lastFrame() ?? ''
+ assert.match(frame, /\[✓\] PIN sampling +│ 100 records +▼ +│/)
+ assert.ok(frame.indexOf('100 records') < frame.indexOf('Start test'))
+ Object.defineProperty(app.stdout, 'columns', {value:80,configurable:true}); app.stdout.emit('resize'); await settle()
+ assert.match(app.lastFrame() ?? '', /\[✓\] PIN sampling +│ 100 records +▼ +│/)
+ Object.defineProperty(app.stdout, 'columns', {value:140,configurable:true}); app.stdout.emit('resize'); await settle()
+ await click('100 records')
+ app.stdin.write('\u001b[B'); await settle()
+ app.stdin.write('\r'); await settle()
+ assert.match(app.lastFrame() ?? '', /PIN sampling +│ 200 records +▼ +│/)
+
+ await click('Start test')
+ assert.match(app.lastFrame() ?? '', /Testing\.\.\./)
+ assert.doesNotMatch(app.lastFrame() ?? '', /Start test/)
+ await click('Testing...')
+ const benches = () => requests.filter(request => request.type === 'bench')
+ assert.equal(benches().length, 1)
+ assert.ok(!Object.hasOwn(benches()[0], 'periodMs'))
+ assert.equal(benches()[0].tsn?.sample_every, 200)
+
+ const scope = benches()[0].scope
+ emit({type: 'performance', update: {kind: 'bench', scope, running: true, rows: []}})
+ await settle()
+ assert.match(app.lastFrame() ?? '', /Testing\.\.\./)
+ emit({type: 'performance', update: {kind: 'bench', scope, running: false, rows: []}})
+ await settle()
+ assert.match(app.lastFrame() ?? '', /Testing\.\.\./)
+ reject(new Error('PIN initialization failed'))
+ await settle()
+ assert.match(app.lastFrame() ?? '', /PIN initialization failed/)
+ await click('Start test')
+ assert.equal(benches().length, 2)
+ assert.equal(benches()[1].tsn?.sample_every, 200)
+ await click('PIN sampling')
+ assert.doesNotMatch(app.lastFrame() ?? '', /200 records/)
+ logs.dispose()
+})
+
 test('PMS aligns Channels with medium Enable and Disable buttons with two parameter columns',async()=>{
  const state=structuredClone(initial)
  state.adapters[0].devices=[{key:'p',adapterKey:'adapter',slaveId:null,busId:0,deviceId:1,kind:'pms',origin:'manual'}]
@@ -594,5 +763,36 @@ test('Play setup keeps CSV label adjacent, uses large numeric inputs and ends wi
  const endless=lines.findIndex(line=>line.includes('Endless')),dry=lines.findIndex(line=>line.includes('Dry run'))
  assert.ok(endless>fields+3&&dry>endless)
  await click('Dry run');assert.match(app.lastFrame()??'',/\[✓\] Dry run/)
+ logs.dispose()
+})
+
+test('narrow Ethernet Bench scrolls each report through its last column after resizing', async()=>{
+ const state=structuredClone(initial);state.adapters[0].type='Ethernet'
+ const {app,logs,click,mouse,emit}=harness({state})
+ await settle();await settle();await click('Ethernet · demo')
+ assert.match(app.lastFrame()??'',/PIN sampling/)
+ const row={periodMs:2,count:97,attempts:100,lost:3,status:'Loss limit',meanUs:7,p1Us:1,p5Us:5,p50Us:50,p95Us:95,p99Us:99,opsPerSecond:1,errorPercent:0}
+ emit({type:'performance',update:{kind:'bench',scope:{adapterKey:'adapter'},running:false,rows:[
+   {...row,pinSegments:Array.from({length:7},()=>[1,5,33,50,95,987.65]),pinTotal:Array(6).fill(990)},
+ ]}})
+ Object.defineProperties(app.stdout,{columns:{value:80,configurable:true},rows:{value:24,configurable:true}});app.stdout.emit('resize');await settle()
+ const reveal=async(label:string)=>{
+   for(let i=0;i<18&&!app.lastFrame()?.includes(label);i++) {mouse({action:'wheel',button:'wheel-down',x:45,y:8+i%7});await settle()}
+   assert.ok(app.lastFrame()?.includes(label),app.lastFrame())
+ }
+ const right=async()=>{for(let i=0;i<30;i++) {app.stdin.write('\u001b[C');await new Promise(r=>setTimeout(r,8))};await settle()}
+ await reveal('7.00');await click('7.00');await right()
+ assert.match(app.lastFrame()??'',/Status/);assert.match(app.lastFrame()??'',/Loss limit/)
+ // Drag the ordinary table's thumb back to its first column.
+ const track=()=> (app.lastFrame()??'').split('\n').findIndex((line,i)=>i>5 && /─{5,}━{5,}/.test(line))
+ for(let i=0;i<10&&track()<0;i++){mouse({action:'wheel',button:'wheel-down',x:73,y:9+i%6});await settle()}
+ const y=track();assert.ok(y>=0,app.lastFrame())
+ const line=app.lastFrame()!.split('\n')[y],thumb=line.indexOf('━'),start=line.indexOf('─────')
+ mouse({action:'press',button:'left',x:thumb+1,y});await settle()
+ mouse({action:'move',button:'left',x:start,y});await settle()
+ mouse({action:'release',button:'left',x:start,y});await settle()
+ assert.match(app.lastFrame()??'',/mean µs/);assert.doesNotMatch(app.lastFrame()??'',/Loss limit/)
+ await reveal('1 → 2');await click('1 → 2');await right()
+ assert.match(app.lastFrame()??'',/P99/);assert.match(app.lastFrame()??'',/987\.65/)
  logs.dispose()
 })

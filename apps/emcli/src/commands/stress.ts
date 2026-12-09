@@ -8,6 +8,7 @@ import {
   type NativeStressUpdate,
 } from '@encos/emcli-native'
 
+import { TSN_FLAGS } from '../ethernet-tsn.js'
 import { flagInteger, rejectUnknownFlags, type ParsedArgs } from '../args.js'
 import { Interrupt, sleep } from '../async.js'
 import { formatStatsLine, type StatsTotals } from '../format.js'
@@ -28,7 +29,7 @@ interface NativeMotorConfig {
 }
 
 export async function runStress(args: ParsedArgs): Promise<number> {
-  rejectUnknownFlags(args, ['loop-period-ms', 'warmup-delay-ms', 'drain-delay-ms'])
+  rejectUnknownFlags(args, [...TSN_FLAGS, 'loop-period-ms', 'warmup-delay-ms', 'drain-delay-ms'])
   if (args.positionals.length === 0) {
     throw new Error('用法: emcli stress <Type:Id...>')
   }
@@ -37,15 +38,16 @@ export async function runStress(args: ParsedArgs): Promise<number> {
   const drainDelayMs = flagInteger(args, 'drain-delay-ms') ?? 200
   if (loopPeriodMs <= 0) throw new Error('--loop-period-ms 必须大于 0')
 
-  const runtime = await openRuntime(runtimeOptionsFromArgs(args))
-  const native = loadEmcliNative()
+  const timing = adapterTiming(args, args.positionals.map(link => link.split(':', 1)[0]))
+  const runtime = await openRuntime(runtimeOptionsFromArgs(args), timing.tsn)
   const interrupt = new Interrupt()
   let session: ReturnType<EmcliNativeApi['stress']> | undefined
-
   try {
-    const motors = resolveMotors(native, args.positionals,adapterTiming(args))
+    const native = loadEmcliNative()
+    const motors = resolveMotors(native, args.positionals, timing)
     if (warmupDelayMs > 0) await sleep(warmupDelayMs)
-    session = native.stress({timing:adapterTiming(args), motors, periodMs: loopPeriodMs })
+    if (interrupt.stopped) return 130
+    session = native.stress({ timing, motors, periodMs: loopPeriodMs })
     session.start()
     let lastPrint = 0
     let hasReport = false
@@ -67,12 +69,17 @@ export async function runStress(args: ParsedArgs): Promise<number> {
       `\nDrain wait: ${final.drainMs} ms; additional replies: ${final.drainAdditional}; ` +
         `outstanding before/after: ${final.outstandingBefore}/${final.outstandingAfter}`,
     )
-    setJsonResult(jsonReport(motors,final));if(!jsonMode)printReport('================ FINAL RESULT ================', motors, final)
+    const result = jsonReport(motors, final)
+    setJsonResult(result)
+    if (!jsonMode) printReport('================ FINAL RESULT ================', motors, final)
     return 0
   } finally {
-    interrupt.dispose()
-    session?.dispose()
-    runtime.dispose()
+    try {
+      session?.dispose()
+    } finally {
+      interrupt.dispose()
+      runtime.dispose()
+    }
   }
 }
 
@@ -114,7 +121,7 @@ function resolveMotors(native: EmcliNativeApi, links: string[],timing:ReturnType
       if (parts.length === 3 && parts[2] !== 'ALL') {
         throw new Error(`stress 的适配器链路不支持总线选择: '${link}'，请使用 Type:Id 或 Type:Id:ALL`)
       }
-      scan(spec.type, spec.id)
+      scan(spec.type, parts.length === 3 ? parts[1] : spec.id)
       continue
     }
     const target = parseMotorTarget(link)

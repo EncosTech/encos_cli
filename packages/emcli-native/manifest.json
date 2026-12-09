@@ -4,8 +4,8 @@
   "version": "0.1.1",
   "nativeAbi": 1,
   "napi": 8,
-  "builtAgainstDriver": "4.3.4",
-  "driverPeerRange": ">=4.3.4 <4.4.0",
+  "builtAgainstDriver": "4.4.1",
+  "driverPeerRange": ">=4.4.1 <4.5.0",
   "platforms": {
     "linux-x64-gnu": "@encos/emcli-native-linux-x64-gnu",
     "linux-arm64-gnu": "@encos/emcli-native-linux-arm64-gnu",

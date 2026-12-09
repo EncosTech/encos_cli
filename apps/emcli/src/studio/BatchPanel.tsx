@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Encos
 // SPDX-License-Identifier: MIT
 import React,{useEffect,useMemo,useState,useSyncExternalStore} from 'react'
-import {Box} from 'ink'
+import {Box,Text} from 'ink'
 import {Card,Dropdown,LineChart,Tabs,TreeSelect,createChartStore,type TreeSelectNode} from '../tui/index.js'
+import {ScopePanel} from './ScopePanel.js'
 import {ControlPanel,SettingEditor} from './MotorPanels.js'
 import {SETTINGS,supportsDexHandJointSetting} from './catalog.js'
 import {compareMotorDisplay,motorDisplayLabel} from './devices.js'
 import {colors} from '../tui/theme.js'
-import type {GraphMetric,MotorAddress,Request,SessionState,StudioClient} from './protocol.js'
+import type {GraphMetric,MotorAddress,PerformanceUpdate,Request,SessionState,StudioClient} from './protocol.js'
 import {MOTOR_METRICS as METRICS} from './motor-metrics.js'
 const PALETTE=[colors.primary,colors.accent,colors.cyan,colors.success,colors.danger,'#cc88ff','#ff88bb','#99cc55']
 export function batchMotorLabel(session:SessionState,motor:MotorAddress){const adapter=session.adapters.find(a=>a.key===motor.adapterKey);return `${adapter?.interfaceName??motor.adapterKey} / S${motor.slaveId??0} B${motor.busId} / ${motorDisplayLabel(motor)}`}
@@ -31,9 +32,11 @@ export function batchMotorTree(session:SessionState,motors:MotorAddress[]):TreeS
   }]
  })
 }
-export function BatchPanel({session,client,run,enabled,width}:{session:SessionState;client:StudioClient;run:(request:Request,message?:string)=>Promise<unknown>;enabled:boolean;width:number}){
+export function BatchPanel({session,client,run,enabled,width,updates,benchPending}:{updates:Record<string,PerformanceUpdate>;session:SessionState;client:StudioClient;run:(request:Request,message?:string)=>Promise<unknown>;enabled:boolean;width:number;benchPending:boolean}){
  const [tab,setTab]=useState('control'),[drafts,setDrafts]=useState<Record<string,number[]>>({}),[settings,setSettings]=useState<Record<string,string[]>>({})
  const motors=session.adapters.flatMap(a=>a.motors).filter(m=>session.batchKeys?.includes(m.key))
+ const benchMotor = motors.length === 1 ? motors[0] : undefined
+ const benchAdapter = benchMotor && session.adapters.find(a => a.key === benchMotor.adapterKey)
  const includesDexHand = motors.some((motor) => motor.dexHandKey)
  const availableSettings = SETTINGS.filter((setting) =>
   !['id', 'comm', 'kt'].includes(setting.id) && (!includesDexHand || supportsDexHandJointSetting(setting.id)))
@@ -44,8 +47,14 @@ export function BatchPanel({session,client,run,enabled,width}:{session:SessionSt
   return run({...mapped,expectedView:'batch'})
  }
  return <>
-  <Tabs items={['Control','Settings','Graph'].map(label=>({id:label.toLowerCase(),label}))} value={tab} onChange={setTab}/>
-  {tab==='control'?<ControlPanel batch run={request} enabled={ready} width={width} drafts={drafts} setDrafts={setDrafts} command={session.batchCommand}/>:tab==='settings'?<Card title="Motor settings"><Box flexDirection="column" gap={1}>{availableSettings.map(setting=><SettingEditor key={setting.id} batch setting={setting} values={settings[setting.id]??setting.fields.map(()=>'')} onChange={values=>setSettings(old=>({...old,[setting.id]:values}))} run={request} enabled={ready} width={width}/>)}</Box></Card>:<BatchGraph session={session} motors={motors} client={client} width={width}/>}
+  <Tabs items={['Control','Settings','Graph','Bench'].map(label=>({id:label.toLowerCase(),label}))} value={tab} onChange={setTab}/>
+  {tab==='bench' ? (
+    benchMotor && benchAdapter ? (
+      <ScopePanel key={benchMotor.key} adapter={benchAdapter}
+        scope={{adapterKey:benchAdapter.key,slaveId:benchMotor.slaveId,busId:benchMotor.busId,motorKey:benchMotor.key}}
+        enabled={enabled} width={width} run={request} updates={updates} benchPending={benchPending}/>
+    ) : <Card title="Bench"><Text>Select one motor in Devices to run Bench.</Text></Card>
+  ) : tab==='control'?<ControlPanel batch run={request} enabled={ready} width={width} drafts={drafts} setDrafts={setDrafts} command={session.batchCommand}/>:tab==='settings'?<Card title="Motor settings"><Box flexDirection="column" gap={1}>{availableSettings.map(setting=><SettingEditor key={setting.id} batch setting={setting} values={settings[setting.id]??setting.fields.map(()=>'')} onChange={values=>setSettings(old=>({...old,[setting.id]:values}))} run={request} enabled={ready} width={width}/>)}</Box></Card>:<BatchGraph session={session} motors={motors} client={client} width={width}/>}
  </>
 }
 export function BatchGraph({session,motors,client,width}:{session:SessionState;motors:MotorAddress[];client:StudioClient;width:number}){

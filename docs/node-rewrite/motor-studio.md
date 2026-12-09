@@ -201,8 +201,8 @@ registers are not part of this public contract. No statistics request commits mo
 
 ### Driver delivery requirement
 
-CLI and emcli-native require `@encos/encos-driver-native >=4.3.4 <4.4.0`, with
-development and CI builds pinned to **4.3.4**. This includes
+CLI and emcli-native require `@encos/encos-driver-native >=4.4.1 <4.5.0`, with
+development and CI builds pinned to **4.4.1**. This includes
 `BaseAdapter::GetStatistics()` and the typed `AdapterWrapper.getStatistics()`
 API. DexHand requires a driver build with the `getDexHand()` API.
 

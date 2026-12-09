@@ -20,7 +20,7 @@ export async function runStudio(args:ParsedArgs):Promise<number>{
  const mouse=createMouseInput(process.stdin)
  let closing=false
  const quit=()=>{if(closing)return;closing=true;void client.close().finally(()=>instance.unmount())}
- const instance=render(<MouseProvider input={mouse}><OverlayProvider><StudioApp client={client} logs={logs} preload={preload} demo={demo} onQuit={quit}/></OverlayProvider></MouseProvider>,{stdin:mouse.stdin,exitOnCtrlC:false,interactive:true,alternateScreen:true})
+ const instance=render(<MouseProvider input={mouse}><OverlayProvider><StudioApp client={client} logs={logs} preload={preload} demo={demo} onQuit={quit}/></OverlayProvider></MouseProvider>,{stdin:mouse.stdin,exitOnCtrlC:false,interactive:true,alternateScreen:true,incrementalRendering:true})
  process.on('SIGTERM',quit);process.on('SIGINT',quit)
  try{await instance.waitUntilExit();return 0}
  finally{

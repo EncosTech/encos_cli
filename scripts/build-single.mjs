@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 Encos
+// SPDX-License-Identifier: MIT
 // Build a host-platform SEA with its complete production module/native closure.
 import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
@@ -18,6 +20,10 @@ rmSync(work,{recursive:true,force:true});mkdirSync(join(work,'assets'),{recursiv
 const nodeBridge=process.platform==='win32'?buildWindowsNodeBridge(node,work):undefined
 const hash=buffer=>createHash('sha256').update(buffer).digest('hex')
 const files=[],links=[],assets={},packages=new Map()
+const driverVersion=JSON.parse(readFileSync(join(root,'packages/emcli-native/manifest.json'),'utf8')).builtAgainstDriver
+const tsnFiles=['lib/encosPlugins/libEthernetPlugin.so','lib/encosPlugins/EthernetXdpBrokerExecutable',
+ 'lib/encosPlugins/ethernet_xdp.bpf.o','libexec/encos/EthernetPinClockExecutable',
+ 'lib/libencosdriver.so.4','lib/libencosdriver_base.so.4']
 function addFile(source,path){
  const content=readFileSync(source),key=hash(content),asset=join(work,'assets',key)
  if(!assets[key]){writeFileSync(asset,gzipSync(content,{level:9}));assets[key]=asset}
@@ -38,17 +44,42 @@ function findDependency(source,name){
   if(dirname(dir)===dir)return undefined
  }
 }
+function checkLinuxDriver(prefix){
+ for(const file of tsnFiles){
+  if(!existsSync(join(prefix,file)))throw new Error(`Driver ${driverVersion} runtime is missing ${file}`)
+ }
+ const plugin=join(prefix,tsnFiles[0])
+ const elf=readFileSync(plugin)
+ for(const [path,header] of tsnFiles.filter(rel=>!rel.endsWith('.bpf.o')).map(rel=>[join(prefix,rel),readFileSync(join(prefix,rel))])){
+  if(header.length<20||!header.subarray(0,6).equals(Buffer.from([127,69,76,70,2,1]))||
+     header.readUInt16LE(18)!==({x64:62,arm64:183})[process.arch])
+   throw new Error(`Expected a native Linux ${process.arch} TSN binary: ${path}`)
+ }
+ if(!elf.includes('ENCOS_ETHERNET_TSN_CONTROL_V1')||
+    !elf.includes('ENCOS_ETHERNET_PIN_SAMPLE_V1'))
+  throw new Error(`Ethernet plugin is incompatible with TSN or the target architecture: ${plugin}`)
+ const dyn=execFileSync('readelf',['-d',plugin],{encoding:'utf8'})
+ const paths=[...dyn.matchAll(/\((?:RUNPATH|RPATH)\).*?\[([^\]]*)\]/g)].flatMap(m=>m[1].split(':'))
+ if(paths.some(p=>!p.startsWith('$ORIGIN/')&&p!=='$ORIGIN'))
+  throw new Error('Ethernet plugin must come from a relocatable install tree')
+
+}
 function collect(source){
  source=realpathSync(source)
  if(packages.has(source))return packages.get(source)
  const pkg=JSON.parse(readFileSync(join(source,'package.json'),'utf8'))
  // Distinct installed versions retain their own dependency links and identity.
+ if((pkg.name==='@encos/encos-driver-native'||pkg.name.startsWith('@encos/encos-driver-native-'))&&pkg.version!==driverVersion)
+  throw new Error(`Expected ${pkg.name}@${driverVersion}, found ${pkg.version}. Install the matching Driver packages before building emcli.`)
  const target=`modules/${packages.size}-${pkg.name.replaceAll('/','-')}`
  packages.set(source,target)
  if(pkg.name==='@encos/emcli-native'){
   addFile(join(source,'package.json'),`${target}/package.json`)
   copyTree(join(source,'dist'),`${target}/dist`)
   addFile(join(source,'build','emcli_perf.node'),`${target}/build/emcli_perf.node`)
+ }else if(process.platform==='linux'&&pkg.name===`@encos/encos-driver-native-linux-${process.arch}-gnu`){
+  checkLinuxDriver(join(source,'runtime'))
+  copyTree(source,target)
  }else copyTree(source,target)
  if(nodeBridge&&pkg.name==='@encos/encos-driver-native-win32-x64')addFile(nodeBridge,`${target}/native/node.exe`)
  const dependencies={...pkg.peerDependencies,...pkg.dependencies,...pkg.optionalDependencies}

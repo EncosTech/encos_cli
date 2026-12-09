@@ -35,7 +35,7 @@ function Toast({notice,width,paused,onExpand,dismiss}:{notice:Notice;width:numbe
   const truncated=/[\r\n]/.test(notice.message)||stringWidth(notice.message)>Math.max(0,width-4)
   return <Box ref={root} height={4} flexShrink={0} flexDirection="column" borderBackgroundColor={colors.panel} borderStyle="bold" borderColor={tone} backgroundColor={colors.panel} paddingX={1}>
     <Box height={1} gap={1}><Box flexGrow={1} flexBasis={0} minWidth={0}><Text bold color={tone} wrap="truncate">{notice.title??notice.severity??'Notification'}</Text></Box>
-      {truncated?<Button size="small" label="Expand" onPress={()=>onExpand(notice)}/>:null}
+      {truncated||notice.severity==='error'?<Button size="small" label="Expand" onPress={()=>onExpand(notice)}/>:null}
       <MouseRegion onPress={()=>dismiss(notice.id)}><Text color={colors.subtle}>×</Text></MouseRegion>
     </Box>
     <Box height={1} overflow="hidden"><Text color={colors.text} wrap="truncate">{notice.message.replace(/[\r\n]+/g,' ')}</Text></Box>
@@ -49,7 +49,7 @@ function NotificationDetails({notice,onClose}:{notice:Notice;onClose():void}) {
     const result=await copy(text)
     setStatus(result==='failed'?'Could not copy to clipboard':result==='copied'?'Copied to clipboard':'Copy request sent to terminal')
   }
-  return <Dialog title={notice.title??'Notification details'} width={Math.max(20,Math.min(100,columns-4))} onClose={onClose} cancelLabel="Close">
+  return <Dialog title={notice.title??'Notification details'} width={Math.max(20,Math.min(100,columns-4))} onClose={onClose} cancelLabel="Close" confirmLabel="Copy all" onConfirm={()=>void copySelection(notice.message)}>
     <SelectableText text={notice.message} height={Math.max(1,Math.min(24,rows-13))} onCopy={text=>void copySelection(text)}/>
     {status?<Text color={colors.text} wrap="truncate">{status}</Text>:null}
   </Dialog>

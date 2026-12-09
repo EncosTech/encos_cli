@@ -54,11 +54,10 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
   const { isFocused, focus } = useSpatialFocus({ id, autoFocus, isActive: !blocked }, openId ? ['left', 'right', 'up', 'down'] : ['left', 'right'])
   const [activeItem, setActiveItem] = useState(0)
   const [hoveredTrigger, setHoveredTrigger] = useState<string | undefined>(undefined)
-  const [hoveredItem, setHoveredItem] = useState<number | undefined>(undefined)
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | undefined>(undefined)
   const triggerRefs = useRef<Record<string, DOMElement | null>>({})
   const barRef = useRef<DOMElement | null>(null)
-  const menusKey = menus.map(menu => `${menu.disabled}:${menu.id}:${menu.label}:${menu.items.map(item => item.id).join(',')}`).join('|')
+  const menusKey = menus.map(menu => `${menu.disabled}:${menu.id}:${menu.label}:${menu.items.map(item => `${item.id}:${item.checked}:${item.disabled}`).join(',')}`).join('|')
   const openMenu = menus.find(menu => menu.id === openId)
   const popup = usePopupScroll(openMenu?.items.length ?? 0, activeItem, openId, openMenu?.maxHeight ?? maxHeight)
 
@@ -68,6 +67,12 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
 
   const selectable = (items: MenuBarItem[]): number[] =>
     items.flatMap((item, index) => (!item.separator && !item.disabled ? [index] : []))
+
+  const openAtSelection = (menu: MenuBarMenu): void => {
+    const indices = selectable(menu.items)
+    setOpenId(menu.disabled ? undefined : menu.id)
+    setActiveItem(indices.find(i => menu.items[i].checked) ?? indices[0] ?? 0)
+  }
 
   const moveItem = (direction: 1 | -1): void => {
     if (openMenu === undefined) return
@@ -97,8 +102,7 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
         const index = openId === undefined ? cursor : menus.findIndex(menu => menu.id === openId)
         const next = (index + (key.rightArrow ? 1 : -1) + menus.length) % menus.length
         setCursor(next)
-        if (openId !== undefined) setOpenId(menus[next].disabled?undefined:menus[next].id)
-        setActiveItem(selectable(menus[next].items)[0] ?? 0)
+        if (openId !== undefined) openAtSelection(menus[next])
         return
       }
       if (openMenu && (key.pageUp || key.pageDown || key.home || key.end)) {
@@ -122,8 +126,7 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
       }
       if (key.return || _input === ' ') {
         if (openId === undefined) {
-          setOpenId(menus[cursor]?.disabled?undefined:menus[cursor]?.id)
-          setActiveItem(selectable(menus[cursor]?.items ?? [])[0] ?? 0)
+          if (menus[cursor]) openAtSelection(menus[cursor])
           return
         }
         activate(openMenu?.items[activeItem])
@@ -171,16 +174,15 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
             )
           }
           const active = index === activeItem
-          const hovered = index === hoveredItem
           return (
             <Box
               key={item.id}
               height={1} overflow="hidden"
               paddingX={1}
               justifyContent="space-between"
-              backgroundColor={active ? colors.active : hovered ? colors.hover : undefined}
+              backgroundColor={active ? colors.active : undefined}
             >
-              <Text wrap="truncate" color={item.disabled ? colors.muted : active ? colors.onPrimary : hovered ? colors.text : colors.subtle}>
+              <Text wrap="truncate" color={item.disabled ? colors.muted : active ? colors.onPrimary : colors.subtle}>
                 {item.checked === true ? `${icons.check} ` : ''}
                 {item.label}
               </Text>
@@ -194,12 +196,12 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
       </Box>,
       position,
     )
-  }, [openId, activeItem, hoveredItem, isFocused, menusKey, show, hide, focus, id, popup.offset, popup.capacity, popup.screen.rows, popup.screen.columns])
+  }, [openId, activeItem, isFocused, menusKey, show, hide, focus, id, popup.offset, popup.capacity, popup.screen.rows, popup.screen.columns])
 
   useMouseEvents(event => {
     if (blocked) return
     if (openId === undefined || menuPosition === undefined) return
-    if (popup.handleScroll(event, menuPosition, 34)) { setHoveredItem(undefined); return }
+    if (popup.handleScroll(event, menuPosition, 34)) return
     for (let index = 0; index < menus.length; index++) {
       const trigger = triggerRefs.current[menus[index].id]
       if (!trigger) continue
@@ -213,9 +215,7 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
           if (event.action === 'press' && targetId === openId) {
             setOpenId(undefined)
           } else if (targetId !== openId) {
-            setOpenId(targetId)
-            setActiveItem(selectable(menus[index].items)[0] ?? 0)
-            setHoveredItem(undefined)
+            openAtSelection(menus[index])
           }
         }
         return
@@ -225,7 +225,9 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
     if (menu === undefined) return
     const inside = popup.inside(event, menuPosition, 34)
     if (event.action === 'move') {
-      setHoveredItem(inside ? popup.indexAt(event, menuPosition, 34) : undefined)
+      const index = inside ? popup.indexAt(event, menuPosition, 34) : undefined
+      if (index !== undefined && !menu.items[index]?.disabled && !menu.items[index]?.separator)
+        setActiveItem(index)
       return
     }
     if (event.action === 'press' && event.button === 'left') {
@@ -272,10 +274,7 @@ export function MenuBar({ menus, autoFocus = false, maxHeight = 12 }: MenuBarPro
                 focus(id)
                 setCursor(menuIndex)
                 if (open) setOpenId(undefined)
-                else {
-                  setOpenId(menu.id)
-                  setActiveItem(selectable(menu.items)[0] ?? 0)
-                }
+                else openAtSelection(menu)
               }}
             >
               <Box

@@ -13,9 +13,11 @@ import type { AdapterTiming } from '../runtime-options.js'
 export type { AdapterTiming } from '../runtime-options.js'
 
 import type { NativePlayUpdate, NativeStressUpdate } from '@encos/emcli-native'
-import type { BenchSummary } from '../stats.js'
+import type { BenchSummary, PinReport } from '../stats.js'
+import type { EthernetTsn } from '../ethernet-tsn.js'
 
 export interface TestScope {
+  motorKey?: string
   adapterKey: string
   slaveId?: number | null
   busId?: number
@@ -26,7 +28,7 @@ export type PerformanceUpdate = { scope: TestScope; running: boolean; error?: st
   | {
       kind: 'bench'
       rows: Array<
-        BenchSummary & { periodMs: number; attempts: number; lost: number; status: string }
+        BenchSummary & Partial<PinReport> & { periodMs: number; attempts: number; lost: number; status: string }
       >
     }
   | { kind: 'stress'; snapshot: NativeStressUpdate }
@@ -156,7 +158,7 @@ export type Request = (
   | { type: 'batch-disable' }
   | { type: 'batch-brake'; engaged: boolean }
   | { type: 'batch-write'; item: string; values: string[] }
-  | { type: 'bench'; scope: TestScope; motorKeys?: string[] }
+  | { type: 'bench'; scope: TestScope; motorKeys?: string[]; tsn?: EthernetTsn }
   | { type: 'stress-start'; scope: TestScope; motorKeys?: string[]; frequencyHz?: number }
   | { type: 'stress-stop' }
   | { type: 'add'; adapterType: string; interfaceName: string; timing?: AdapterTiming }

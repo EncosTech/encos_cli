@@ -64,7 +64,7 @@ test('log filters, multiline wrapping and copy keep full record contents', async
   let copied: readonly LogEntry[] = []
   const app = render(<LogCard autoFocus store={store} width={38} height={14} showTimestamp={false} levels={['error']} sources={['driver']} query="wide" onCopy={entries => { copied = entries }} />)
   await settle(); assert.doesNotMatch(app.lastFrame() ?? '', /Hidden/); assert.match(app.lastFrame() ?? '', /Second line/)
-  app.stdin.write('\u001b[99;6u'); await settle()
+  app.stdin.write('y'); await settle()
   assert.equal(copied.length, 1); assert.equal(copied[0].message, 'A long message with wide 电机🙂 characters\nSecond line')
   app.rerender(<LogCard store={store} width={38} height={14} query="absent" />); await settle()
   assert.match(app.lastFrame() ?? '', /No matching logs/)

@@ -9,9 +9,9 @@ Encos Motor Debugger 的 Node.js 重写版。
 ## 依赖
 
 - Node.js >= 22
-- `@encos/encos-driver-native` 4.3.4（含当前平台包）
+- `@encos/encos-driver-native` 4.4.1（含当前平台包）
 - Linux glibc >= 2.28（x64 / arm64）或 Windows x64
-- 构建原生模块时需要本地 `encos_driver` SDK（当前基线 4.3.4）
+- 构建原生模块时需要本地 `encos_driver` SDK（当前基线 4.4.1）
 
 ## 结构
 
@@ -33,6 +33,30 @@ node apps/emcli/dist/main.js --help
 ```
 
 也可以把 `apps/emcli` 的 `dist/main.js` 作为 `emcli` 入口（`package.json` 已声明 `bin`）。
+
+### Linux 系统包的 Ethernet 门控
+
+使用带自动门控功能的 emcli 系统包。在 Ubuntu 上执行 `sudo apt install ./实际文件名.deb`，在 RPM 系统上执行 `sudo dnf install ./实际文件名.rpm`。安装程序配置 Ethernet 插件和 XDP broker 的网络权限。每个适配器会话通过自己的 broker 建立门表。
+
+每次运行可选一条命令。Linux 网口有多个发送队列时走物理门表，只有一条时自动采用软件兼容模式，周期为 1 ms，背景流量提前关闭 50 µs。
+
+```bash
+emcli stress Ethernet:enp3s0 --tsn on --tsn-window-percent 55 --tsn-phase-us 250
+emcli stress Ethernet:enp3s0 --tsn on --tsn-window-percent 40 --tsn-phase-us 250
+emcli stress Ethernet:enp3s0 --tsn off
+```
+
+结束上一轮后再运行下一条命令。启动日志中的 `TSN_GATE verified` 表示插件已核对实际门表，`mode=single-tx-software` 表示单队列兼容模式。适配器退出时，broker 撤下该会话安装的门表。其他设备或只需普通通信的用户可继续使用原命令，例如 `emcli stress Ethernet:enp3s0`。
+
+### 在 Ethernet Bench 中测量八时间戳
+
+构建和运行时请使用配套的 TSN Driver SDK 和运行库。门控、采样参数和 T1 至 T8 的含义见[命令与字段速查](docs/ethernet-bench.md)。
+
+```bash
+emcli bench Ethernet:enp3s0 --pin-sample-every 100
+```
+
+每个网关按成功入队的物理 CAN 记录独立计数。省略该参数或设为 0 时关闭采样。Ethernet Bench 的 TUI 面板也可独立设置采样和门控。每个 Bench 周期保留普通结果，有有效回调时显示七段耗时，单位为 µs；无法换算到同一时钟的段显示 `—`。
 
 ## Motor Studio（正式 TUI）
 
@@ -58,7 +82,7 @@ pnpm --filter @encos/emcli tui --demo
 
 ### DexHand
 
-使用带 DexHand 接口的 Encos driver 4.3.4 和与其匹配的原生性能模块。
+使用带 DexHand 接口的 Encos driver 4.4.1 和与其匹配的原生性能模块。
 在设备树选中总线，从该总线的菜单选择 **Add DexHand**，输入十进制或十六进制基址。
 界面会展开为一个 DexHand 和 20 个关节电机，按基址起的三个 CAN ID 分成 7、7、6 槽。
 创建关节时直接加载 `EC_DEXTEROUS_HAND` 型号的预置参数。

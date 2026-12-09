@@ -6,13 +6,13 @@ import {jsonMode,jsonSample,setJsonResult} from '../json-output.js'
 import {
   loadEmcliNative,
   type EmcliNativeApi,
-  type NativeBenchResult,
 } from '@encos/emcli-native'
 
+import { TSN_FLAGS } from '../ethernet-tsn.js'
 import { flagInteger, flagNumberValue, rejectUnknownFlags, type ParsedArgs } from '../args.js'
-import { formatFixed, formatPercent } from '../format.js'
+import { formatFixed, formatPercent, formatBenchTable } from '../format.js'
 import { adapterTiming, openRuntime, runtimeOptionsFromArgs } from '../runtime.js'
-import { dropRate, summarizeSamples } from '../stats.js'
+import { dropRate, summarizeSamples, summarizePinSamples, pinHeaders, pinTable } from '../stats.js'
 import { parseInteger, parseMotorTarget, type MotorTarget } from '../target.js'
 
 const DEFAULT_PERIODS = [10, 5, 3, 2, 1]
@@ -25,8 +25,9 @@ interface BenchMotor {
   motorId: number
 }
 
-export async function runBench(args: ParsedArgs): Promise<number> {
+export async function runBench(args: ParsedArgs, getNative = loadEmcliNative): Promise<number> {
   rejectUnknownFlags(args, [
+    ...TSN_FLAGS, 'pin-sample-every',
     'sample-jitter-us',
     'min-packet-threshold',
     'max-drop-count-before-threshold',
@@ -46,21 +47,20 @@ export async function runBench(args: ParsedArgs): Promise<number> {
   const warmupMs = flagInteger(args, 'warmup-ms') ?? 200
   const periods = parsePeriods(args)
 
-  const runtime = await openRuntime(runtimeOptionsFromArgs(args))
+  const timing = adapterTiming(args, args.positionals.map(link => link.split(':', 1)[0]))
+  const runtime = await openRuntime(runtimeOptionsFromArgs(args), timing.tsn)
+  const latencyRows: string[][] = []
+  const queryRows: string[][] = []
+  const pinReports: Array<{ periodMs: number; rows: string[][] }> = []
   try {
-    const native = loadEmcliNative()
-    const motors = resolveMotors(native, runtime.getAvailableInterface.bind(runtime), args.positionals,adapterTiming(args))
-    if(!jsonMode)console.log(
-      '\n| Hz | period ms | mean us | P1 us | P5 us | P50 us | P95 us | P99 us | op/s | err% (MdAPE) | valid | lost/sent (rate) | status |',
-    )
-    if(!jsonMode)console.log(
-      '|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|',
-    )
+    const native = getNative()
+    const motors = resolveMotors(native, runtime.getAvailableInterface.bind(runtime), args.positionals, timing)
     const reports:unknown[]=[];setJsonResult({motors:motors.map(motor=>({...motor,slaveId:motor.slaveId??null})),reports})
+    let exitCode = 0
     for (const periodMs of periods) {
       const result = native.bench({
         motors,
-        timing:adapterTiming(args),
+        timing,
         periodMs,
         attempts,
         warmupMs,
@@ -72,19 +72,39 @@ export async function runBench(args: ParsedArgs): Promise<number> {
         (result.attempts >= minPacketThreshold &&
           dropRate(result.lost, result.attempts) > maxDropRate)
       const status = result.error ? 'error' : result.probeMotorCount === 0 ? 'no probes' : lossLimited ? 'loss limit' : 'ok'
-      const report={periodMs,...summarizeSamples(result.samples),attempts:result.attempts,lost:result.lost,status,error:result.error||null}
+      const pin = summarizePinSamples(result.pinSamples)
+      const report={...pin,periodMs,...summarizeSamples(result.samples),attempts:result.attempts,lost:result.lost,status,error:result.error||null}
       reports.push(report);if(jsonMode)jsonSample(report)
-      if (result.error !== '') {
-        console.error(`Error: ${result.error}`)
-        if(!jsonMode)printResult(periodMs, result, status)
-        return 1
+      if (result.error) console.error(`Error: ${result.error}`)
+      if (!jsonMode) {
+        const loss = result.probeMotorCount === 0 ? '-' :
+          `${result.lost}/${result.attempts} (${formatPercent(dropRate(result.lost, result.attempts))})`
+        const metric = (value: number) => report.count ? formatFixed(value, 2) : '-'
+        const period = String(periodMs)
+        latencyRows.push([period, ...[report.meanUs, report.p1Us, report.p5Us, report.p50Us,
+          report.p95Us, report.p99Us].map(metric)])
+        queryRows.push([period, formatFixed(1000 / periodMs, 2), metric(report.opsPerSecond),
+          metric(report.errorPercent), String(report.count), loss, status])
+        if (pin) pinReports.push({periodMs, rows:pinTable(pin)})
       }
-      if(!jsonMode)printResult(periodMs, result, status)
-      if (lossLimited) return 1
+      if (result.error || lossLimited) {
+        exitCode = 1
+        break
+      }
     }
-    return 0
+    return exitCode
   } finally {
     runtime.dispose()
+    if (queryRows.length) {
+      console.log('\nPosition query latency (µs)')
+      console.log(formatBenchTable(['Period ms', 'Mean', 'P1', 'P5', 'P50', 'P95', 'P99'], latencyRows))
+      console.log('\nQuery results')
+      console.log(formatBenchTable(['Period ms', 'Hz', 'op/s', 'MdAPE %', 'Valid', 'Lost/Sent (rate)', 'Status'], queryRows))
+      for (const { periodMs, rows } of pinReports) {
+        console.log(`\nPIN · ${periodMs} ms`)
+        console.log(formatBenchTable(pinHeaders, rows))
+      }
+    }
   }
 }
 
@@ -170,26 +190,4 @@ function parseBenchTarget(value: string): MotorTarget {
     }
   }
   return parseMotorTarget(value)
-}
-
-function printResult(periodMs: number, result: NativeBenchResult, status: string): void {
-  const summary = summarizeSamples(result.samples)
-  const valid = result.samples.length
-  const rate = dropRate(result.lost, result.attempts)
-  const columns = [
-    formatFixed(1000 / periodMs, 2),
-    String(periodMs),
-    valid === 0 ? '-' : formatFixed(summary.meanUs, 2),
-    valid === 0 ? '-' : formatFixed(summary.p1Us, 2),
-    valid === 0 ? '-' : formatFixed(summary.p5Us, 2),
-    valid === 0 ? '-' : formatFixed(summary.p50Us, 2),
-    valid === 0 ? '-' : formatFixed(summary.p95Us, 2),
-    valid === 0 ? '-' : formatFixed(summary.p99Us, 2),
-    valid === 0 ? '-' : formatFixed(summary.opsPerSecond, 2),
-    valid === 0 ? '-' : formatFixed(summary.errorPercent, 2),
-    String(valid),
-    result.probeMotorCount === 0 ? '-' : `${result.lost}/${result.attempts} (${formatPercent(rate)})`,
-    status,
-  ]
-  console.log(`| ${columns.join(' | ')} |`)
 }

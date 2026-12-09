@@ -78,6 +78,16 @@ export function commandHelpText(command:string,positionals:string[]=[]):string {
  if(!usage[command])return helpText()
  let text='Usage:\n  '+usage[command].replaceAll('\n','\n  ')+'\n\n'+detail[command]+'\n'
  if(command==='config'||command==='control')text+='\nMotor target: Type:Interface:Bus:Id, Type:Interface:Slave:Bus:Id,\nor replace Id with ALL; Type:Interface:ALL selects all motors.\n'
+ if(['stress','control','bench','play'].includes(command))text+=`
+Ethernet motor traffic (all targets must be Ethernet):
+  --tsn on|off               on installs the Linux host gate through the Ethernet broker
+                             off verifies it is inactive and fails on a held or external gate or unreadable state
+  --tsn-period-us N          Gate cycle in microseconds (default 1000)
+  --tsn-window-percent P     Motor window, 0.01..99.99% (default 55)
+  --tsn-guard-us N           Guard band in microseconds (default 50)
+  --tsn-phase-us auto|N      Window start within the cycle (default auto)
+`
+ if(command==='bench')text+='  --pin-sample-every N       Sample every N CAN records per Ethernet gateway (0/off); report 7 segments and T1 → T8\n'
  if(command!=='doctor')text+='\nAdapter options: --plugin-path PATH, --bitrate BPS, --dbitrate BPS,\n--sample-point RATIO, --dsample-point RATIO (0 < RATIO <= 1).\n'
  return text+'\n--json  Versioned JSON result or JSONL samples followed by a final result. Diagnostics use stderr.\n'
 }

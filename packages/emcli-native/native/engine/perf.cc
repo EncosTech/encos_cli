@@ -420,6 +420,47 @@ struct BenchRetryScope {
     ~BenchRetryScope() { encos::SetMotorRetryCount(previous); }
 };
 
+// A calibration report can arrive in the following period. Assign by the recorded PC
+// monotonic times and unregister before the callback storage is destroyed.
+struct BenchPinSamples {
+    std::vector<encos::BaseAdapter*> adapters;
+    std::mutex mutex;
+    std::vector<encos::PinSample> samples;
+    static uint64_t NowNs() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
+    }
+    std::atomic<uint64_t> start{UINT64_MAX};
+    void Attach(encos::BaseAdapter* adapter) {
+        adapters.push_back(adapter);
+        adapter->SetPinSampleCallback([this](const encos::PinSample& sample) {
+            if (sample.raw_ns.front() < start.load()) return;
+            std::lock_guard<std::mutex> lock(mutex);
+            samples.push_back(sample);
+        });
+    }
+    void Detach() {
+        for (auto* adapter : adapters) adapter->SetPinSampleCallback({});
+        adapters.clear();
+    }
+    ~BenchPinSamples() { Detach(); }
+    json Finish(uint64_t end) {
+        // The driver waits up to 250 ms for the second PHC anchor.
+        std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        Detach();
+        json result = json::array();
+        for (const auto& s : samples) {
+            if (s.raw_ns.back() > end) continue;
+            std::array<std::string,8> raw, gm;
+            for (size_t i=0; i<raw.size(); ++i) {
+                raw[i] = std::to_string(s.raw_ns[i]);
+                gm[i] = std::to_string(s.gm_ns[i]);
+            }
+            result.push_back({{"rawNs",raw},{"gmNs",gm},{"gmValid",s.gm_valid}});
+        }
+        return result;
+    }
+};
+
 json BenchRun(const json& config) {
     const int periodMs = config.at("periodMs").get<int>();
     const int attempts = config.at("attempts").get<int>();
@@ -450,6 +491,12 @@ json BenchRun(const json& config) {
     if (!probes.empty()) retries.emplace();
     SoftSyncScope sync(resolved);
 
+    std::optional<BenchPinSamples> pin;
+    const auto timing = config.value("timing", json::object());
+    if (timing.contains("tsn") && timing["tsn"].value("sample_every", 0U) > 0) {
+        pin.emplace();
+        for (const auto& group : byAdapter) pin->Attach(group.first);
+    }
     std::atomic<bool> stop{false};
     std::string error;
     std::mutex errorMutex;
@@ -494,6 +541,7 @@ json BenchRun(const json& config) {
         try {
             const int warmup = probes.empty() ? std::max(warmupMs, periodMs) : warmupMs;
             std::this_thread::sleep_for(std::chrono::milliseconds(warmup));
+            if (pin) pin->start = BenchPinSamples::NowNs();
             std::mt19937 random(std::random_device{}());
             std::uniform_int_distribution<int> jitter(0, jitterUs);
             const auto waitSampleGap = [&] {
@@ -534,12 +582,14 @@ json BenchRun(const json& config) {
         }
     });
     sampler.join();
+    const uint64_t end = pin ? BenchPinSamples::NowNs() : 0;
     stop.store(true);
     for (auto& sender : senders) {
         if (sender.joinable()) sender.join();
     }
     json result{{"samples", samples}, {"lost", lost}, {"attempts", attempted},
                 {"error", error}, {"probeMotorCount", probes.size()}};
+    if (pin) result["pinSamples"] = pin->Finish(end);
     return result;
 }
 

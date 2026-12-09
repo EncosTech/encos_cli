@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT
 import type {EmcliNativeApi,NativeStressSession} from '@encos/emcli-native'
 import type {AdapterInfo,Event,TestScope,PerformanceUpdate} from './protocol.js'
-import {summarizeSamples,dropRate} from '../stats.js'
+import {summarizeSamples,summarizePinSamples,dropRate} from '../stats.js'
+import type {EthernetTsn} from '../ethernet-tsn.js'
 
 export function testScopeKey(scope: TestScope) {
   const address = [scope.adapterKey, scope.slaveId === undefined ? 'adapter' : scope.slaveId, scope.busId ?? null]
   if (scope.dexHandKey !== undefined) address.push(scope.dexHandKey)
+  if (scope.motorKey !== undefined) address.push('motor', scope.motorKey)
   return JSON.stringify(address)
 }
 
@@ -19,6 +21,7 @@ export function scopedMotors(adapter: AdapterInfo, scope: TestScope) {
   if (adapter.key !== scope.adapterKey) return []
   return adapter.motors.filter(motor =>
     matchesBus(scope, motor) &&
+    (scope.motorKey === undefined || motor.key === scope.motorKey) &&
     (scope.dexHandKey === undefined || motor.dexHandKey === scope.dexHandKey) &&
     !adapter.devices.some(device => device.kind === 'glove' && (device.slaveId ?? 0) === (motor.slaveId ?? 0)),
   )
@@ -58,16 +61,17 @@ export class Performance {
  constructor(private native:()=>EmcliNativeApi,private emit:(event:Event)=>void){}
  get running(){return Boolean(this.stress)}
  private publish(update:PerformanceUpdate){this.update=update;this.emit({type:'performance',update});return update}
- bench(adapter:AdapterInfo,scope:TestScope,motorKeys?:string[]){
+ bench(adapter:AdapterInfo,scope:TestScope,motorKeys?:string[],tsn?:EthernetTsn){
   if(scope.dexHandKey!==undefined)throw new Error('DexHand supports Stress. Run Bench from its bus, slave, or adapter.')
   const motors=testMotors(adapter,scope,motorKeys),rows:Extract<PerformanceUpdate,{kind:'bench'}>['rows']=[]
   this.publish({kind:'bench',scope,running:true,rows:[]})
   try{
    for(const periodMs of [10,5,3,2,1]){
-    const result=this.native().bench({motors,periodMs,attempts:500,warmupMs:200,sampleGapMs:5,jitterUs:1000})
+    const result=this.native().bench({motors,periodMs,attempts:500,warmupMs:200,sampleGapMs:5,jitterUs:1000,...(tsn && {timing:{tsn}})})
     const lossLimited = result.attempts < 50 ? result.lost > 5 : dropRate(result.lost, result.attempts) > .1
     const status = result.error ? 'Error' : result.probeMotorCount === 0 ? 'No probes' : lossLimited ? 'Loss limit' : 'OK'
-    rows.push({periodMs,...summarizeSamples(result.samples),attempts:result.attempts,lost:result.lost,status})
+    const pin=summarizePinSamples(result.pinSamples)
+    rows.push({periodMs,...summarizeSamples(result.samples),attempts:result.attempts,lost:result.lost,status,...pin})
     this.publish({kind:'bench',scope,running:true,rows:[...rows]})
     if(result.error)throw new Error(result.error)
     if(lossLimited)break

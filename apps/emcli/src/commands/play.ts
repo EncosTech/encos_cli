@@ -12,6 +12,7 @@ import {
   rejectUnknownFlags,
   type ParsedArgs,
 } from '../args.js'
+import { TSN_FLAGS } from '../ethernet-tsn.js'
 import {DryPlayback} from '../studio/dry-playback.js'
 import {resolve} from 'node:path'
 import { Interrupt, sleep } from '../async.js'
@@ -23,6 +24,7 @@ const PHASES = ['startup', 'playback', 'returning', 'finished', 'error'] as cons
 
 export async function runPlay(args: ParsedArgs): Promise<number> {
   rejectUnknownFlags(args, [
+    ...TSN_FLAGS,
     'endless',
     'dry-run',
     'stress',
@@ -56,11 +58,13 @@ export async function runPlay(args: ParsedArgs): Promise<number> {
   const dryRun=flagBoolean(args,'dry-run')
   const maxSpeed=flagNumberValue(args,'max-speed')??20,maxCurrent=flagNumberValue(args,'max-current')??10
   if(maxSpeed<=0||maxCurrent<=0)throw new Error('Maximum speed and current must be positive')
-  const timing=adapterTiming(args)
+  const timing = adapterTiming(args, trajectory.motors.map(motor => motor.adapterType))
+  if (dryRun && timing.tsn?.enabled)
+    throw new Error('--dry-run 不支持实际 TSN 门控或 PIN 采样')
   const requestedLog=flagString(args,'log-directory')??flagString(args,'log')??(flagBoolean(args,'log')?'./logs':undefined)
   if(requestedLog!==undefined&&!requestedLog.trim())throw new Error('Motor log directory must not be empty')
   if(dryRun&&requestedLog!==undefined)throw new Error('Motor logs are unavailable in dry run')
-  const runtime = dryRun?undefined:await openRuntime(runtimeOptionsFromArgs(args))
+  const runtime = dryRun?undefined:await openRuntime(runtimeOptionsFromArgs(args), timing.tsn)
   const native = dryRun?undefined:loadEmcliNative()
   const interrupt = new Interrupt()
   let session: NativePlaySession | undefined

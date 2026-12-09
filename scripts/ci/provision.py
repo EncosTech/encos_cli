@@ -21,8 +21,8 @@ import zipfile
 from prepare import DRIVER, NODE, ROOT
 
 PINS = {
-    'libencosdriver_4.3.4_linux-glibc2.28_amd64.tar.gz': '24843631f61c6cb2d8994f6c9b20da036e9f0912c7485e94560f730e33d72384',
-    'libencosdriver_4.3.4_linux-glibc2.28_arm64.tar.gz': '3f121fb0538103ddc2464d8a1eb3dfa603bb3fc560357f1c4ca24674f8156623',
+    'libencosdriver_4.4.1_linux-glibc2.28_amd64.tar.gz': '06aa48a95081e078b97c6297ec26c2eb93788a0fd617578b90871d2ac0bc8cbc',
+    'libencosdriver_4.4.1_linux-glibc2.28_arm64.tar.gz': '5acc00624183534a4b198c74e2b7b26443f43a49075f249f5fabe67f0495522a',
     'node-v24.22.1-linux-x64.tar.xz': '6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6',
     'node-v24.22.1-linux-arm64.tar.xz': 'dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e',
     'node-v24.22.1-win-x64.zip': 'd2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5',
@@ -122,7 +122,8 @@ def main():
         with tarfile.open(work / archive) as package:
             for item in package:
                 parts = Path(item.name).parts
-                if item.isfile() and parts[:3] == ('usr', 'include', 'encos'):
+                if item.isfile() and (parts[:3] == ('usr', 'include', 'encos') or
+                                          parts == ('usr', 'lib', 'cmake', 'encos_driver', 'encos_driverConfigVersion.cmake')):
                     target = sdk / item.name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with package.extractfile(item) as source, target.open('wb') as out:

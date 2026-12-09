@@ -31,7 +31,9 @@ export interface NativeScanRow {
 }
 
 export interface NativeBenchOptions {
-  timing?:Partial<Record<'bitrate'|'dbitrate'|'sample_point'|'dsample_point',number>>
+  timing?: Partial<Record<'bitrate'|'dbitrate'|'sample_point'|'dsample_point',number>> & {
+    tsn?: { enabled?: boolean; sample_every?: number; period_us?: number; motor_window_bp?: number; guard_us?: number; phase_us?: number }
+  }
   motors: MotorAddress[]
   periodMs: number
   attempts: number
@@ -42,6 +44,7 @@ export interface NativeBenchOptions {
 
 export interface NativeBenchResult {
   samples: number[]
+  pinSamples?: Array<{ rawNs: string[]; gmNs: string[]; gmValid: number }>
   lost: number
   attempts: number
   error: string
@@ -442,6 +445,8 @@ export function loadEmcliNative(options: LoadEmcliNativeOptions = {}): EmcliNati
           }),
         ),
       ) as NativeBenchResult
+      if (benchOptions.timing?.tsn?.sample_every && !Array.isArray(result.pinSamples))
+        throw new Error('The native Bench module does not support PIN sample callbacks')
       return result
     },
     stress(stressOptions) {

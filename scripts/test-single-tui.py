@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory(prefix='emcli-sea-tui-') as tmp:
             assert process.poll() is None,text[-4000:]
             if 'Devices' in text and 'Motor 1' in text:break
         else:raise AssertionError('TUI did not become ready within 20 seconds: '+text[-4000:])
+        # A state update in the full-height studio should redraw only the changed lines.
+        assert not re.search(rb'\x1b\[2K(?:\x1b\[1A\x1b\[2K){20,}',output), 'TUI erased most of the screen during startup'
         def tty_nr(pid):
             return int(Path('/proc/'+str(pid)+'/stat').read_text().split(') ')[1].split()[4])
         assert tty_nr(process.pid)!=0,'Test must own a controlling terminal'

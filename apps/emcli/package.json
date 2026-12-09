@@ -1,6 +1,6 @@
 {
   "name": "@encos/emcli",
-  "version": "2.1.8",
+  "version": "2.1.11",
   "type": "module",
   "description": "Node.js rewrite of the Encos motor debugger",
   "bin": {
@@ -21,10 +21,10 @@
     "string-width": "8.3.0"
   },
   "peerDependencies": {
-    "@encos/encos-driver-native": ">=4.3.4 <4.4.0"
+    "@encos/encos-driver-native": ">=4.4.1 <4.5.0"
   },
   "devDependencies": {
-    "@encos/encos-driver-native": "4.3.4",
+    "@encos/encos-driver-native": "4.4.1",
     "@types/node": "^22.10.0",
     "@types/react": "19.3.0",
     "ink-testing-library": "4.0.0",

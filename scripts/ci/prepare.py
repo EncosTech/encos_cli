@@ -12,7 +12,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[2]
 NODE = '24.22.1'
 DRIVER = json.loads((ROOT / 'packages/emcli-native/manifest.json').read_text())['builtAgainstDriver']
-REVISION = '20261206-v1'
+REVISION = '20261209-v1'
 
 
 def validate_toolchain(root, system, arch, lock_digest):

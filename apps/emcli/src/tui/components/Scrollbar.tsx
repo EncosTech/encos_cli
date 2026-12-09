@@ -28,7 +28,7 @@ export function Scrollbar({ contentSize, viewportSize, offset, onChange, orienta
     const row = horizontal ? event.x - screenBox(ref.current).x : event.y - screenBox(ref.current).y
     if (row >= start && row < start + thumb) drag.current = row - start
     else onChange(Math.max(0, Math.min(max, offset + (row < start ? -height : height))))
-  }} onWheel={event => onChange(Math.max(0, Math.min(max, offset + (event.button === 'wheel-up' ? -3 : 3))))}>
+  }} onWheel={horizontal ? undefined : event => onChange(Math.max(0, Math.min(max, offset + (event.button === 'wheel-up' ? -3 : 3))))}>
     <Box ref={ref} width={horizontal ? height : 1} height={horizontal ? 1 : height} flexShrink={0} flexDirection={horizontal ? 'row' : 'column'}>
       {Array.from({ length: height }, (_, row) => <Text key={row} color={row >= start && row < start + thumb ? (hovered || focused) ? colors.primary : colors.subtle : colors.border} backgroundColor={colors.surface}>{row >= start && row < start + thumb ? horizontal ? '━' : '┃' : horizontal ? '─' : '│'}</Text>)}
     </Box>

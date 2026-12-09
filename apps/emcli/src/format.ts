@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import stringWidth from 'string-width'
+
 const DEGREES_PER_RADIAN = 180 / Math.PI
 const RADIANS_PER_DEGREE = Math.PI / 180
 
@@ -56,6 +58,56 @@ export function printTable(headers: readonly string[], rows: readonly (readonly 
   for (const row of rows) {
     console.log(line(headers.map((_, column) => row[column] ?? '')))
   }
+}
+
+const graphemes = new Intl.Segmenter(undefined, {granularity: 'grapheme'})
+
+function wrapCell(text: string, width: number): string[] {
+  if (stringWidth(text) <= width) return [text]
+  const lines: string[] = []
+  let line = '', used = 0
+  for (const {segment} of graphemes.segment(text)) {
+    const size = stringWidth(segment)
+    if (used && used + size > width) {
+      lines.push(line)
+      line = ''
+      used = 0
+    }
+    line += segment
+    used += size
+  }
+  return [...lines, line]
+}
+
+export function formatBenchTable(headers: readonly string[], rows: readonly (readonly string[])[],
+                                width = process.stdout.isTTY ? process.stdout.columns || 80 : Infinity): string {
+  const widths = headers.map(header => stringWidth(header))
+  for (const row of rows) {
+    headers.forEach((_, i) => { widths[i] = Math.max(widths[i], stringWidth(row[i] ?? '')) })
+  }
+  const panels: number[][] = []
+  let cols = [0], used = widths[0]
+  for (let i = 1; i < headers.length; i++) {
+    if (used + 2 + widths[i] > width && cols.length > 1) {
+      panels.push(cols)
+      cols = [0]
+      used = widths[0]
+    }
+    if (used + 2 + widths[i] > width) {
+      return rows.map(row => headers.map((label, j) =>
+        wrapCell(label + '  ' + (row[j] ?? ''), width).join('\n')).join('\n')).join('\n\n')
+    }
+    cols.push(i)
+    used += 2 + widths[i]
+  }
+  panels.push(cols)
+  return panels.map(panel => {
+    const line = (cells: readonly string[]) => panel.map(i => {
+      const value = cells[i] ?? ''
+      return value + ' '.repeat(widths[i] - stringWidth(value))
+    }).join('  ').trimEnd()
+    return [line(headers), panel.map(i => '-'.repeat(widths[i])).join('  '), ...rows.map(line)].join('\n')
+  }).join('\n\n')
 }
 
 export function clearScreen(): void {

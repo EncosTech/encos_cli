@@ -32,7 +32,7 @@ export function SelectableText({text, height, onCopy}: {text: string; height: nu
   const drag = useRef<MouseEvent|null>(null)
   const max = Math.max(0, rows.length - height), top = Math.min(offset, max)
   const start = Math.min(anchor, cursor), end = Math.max(anchor, cursor)
-  const copy = () => {if (start < end) onCopy(text.slice(start, end))}
+  const copy = () => onCopy(start < end ? text.slice(start, end) : text)
   const locate = (event: MouseEvent, position = top) => {
     if (!ref.current) return 0
     const box = screenBox(ref.current)

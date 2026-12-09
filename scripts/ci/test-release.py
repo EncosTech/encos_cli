@@ -9,6 +9,8 @@ import hashlib
 import urllib.error
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -168,6 +170,24 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(gate.subprocess, 'check_output', return_value=json.dumps({'version': '1.0.0'})):
             self.assertTrue(gate.should_publish('push', 'refs/heads/main', {'before': 'a' * 40}))
         self.assertFalse(gate.should_publish('push', 'refs/heads/main', {'before': '0' * 40}))
+
+
+@unittest.skipUnless(shutil.which('deb-systemd-helper'), 'requires Debian maintainer helper')
+class SocketInstallTests(unittest.TestCase):
+    def test_upgrade_removes_obsolete_socket_enablement(self):
+        hooks = Path(__file__).resolve().parents[1] / 'packaging'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            unit = root / 'usr/lib/systemd/system/encos-tsn.socket'
+            unit.parent.mkdir(parents=True)
+            unit.write_text('[Install]\nWantedBy=sockets.target\n')
+            link = root / 'etc/systemd/system/sockets.target.wants/encos-tsn.socket'
+            env = {**os.environ, 'DPKG_ROOT': temp, 'DPKG_MAINTSCRIPT_PACKAGE': 'emcli'}
+            subprocess.run(['deb-systemd-helper', 'enable', unit.name], check=True, env=env)
+            self.assertTrue(link.is_symlink())
+            for action in ('install', 'upgrade'):
+                subprocess.run(['/bin/sh', hooks / 'retire-tsn-service.sh', action], check=True, env=env)
+                self.assertEqual(link.is_symlink(), action == 'install')
 
 
 if __name__ == '__main__':

@@ -9,6 +9,7 @@ import {
   type Runtime,
 } from '@encos/encos-driver-native'
 
+import { requireTsnPlugin, type EthernetTsn } from './ethernet-tsn.js'
 import { SerialQueue } from './async.js'
 import {
   decodeAdapterBusId,
@@ -33,16 +34,26 @@ export function runtimeQueue(runtime: Runtime): SerialQueue {
 }
 
 export { adapterTiming, runtimeOptionsFromArgs, timingExtend, type OpenRuntimeOptions, type AdapterTiming } from './runtime-options.js'
-import { timingExtend, type OpenRuntimeOptions, type AdapterTiming } from './runtime-options.js'
+import { timingExtend, type OpenRuntimeOptions, type AdapterTiming, type AdapterProfile } from './runtime-options.js'
 
-export async function openRuntime(options: OpenRuntimeOptions = {}): Promise<Runtime> {
+export async function openRuntime(options: OpenRuntimeOptions = {}, tsn?: EthernetTsn): Promise<Runtime> {
   // V8 must be able to discard GC pages; real-time thread scheduling remains enabled.
   process.env.ENCOS_MEMORY_LOCK ??= 'none'
   process.env.ENCOS_LOG_OUTPUT = 'stderr'
-  return createEncosRuntime({
+  const runtime = await createEncosRuntime({
     ...(options.pluginPath === undefined ? {} : { pluginPath: options.pluginPath }),
     ...(options.packageRoot === undefined ? {} : { packageRoot: options.packageRoot }),
   })
+  const controlGate = process.platform === 'linux' && tsn?.enabled !== undefined
+  if (controlGate) {
+    try {
+      requireTsnPlugin(process.env.ENCOS_PLUGIN_PATH)
+    } catch (error) {
+      runtime.dispose()
+      throw error
+    }
+  }
+  return runtime
 }
 
 export interface CreateAdapterExtras {
@@ -53,7 +64,7 @@ export interface CreateAdapterExtras {
 export async function createAdapter(
   runtime: Runtime,
   spec: AdapterSpec,
-  timing: AdapterTiming = {},
+  timing: AdapterProfile = {},
   logLevel: number = DEFAULT_LOG_LEVEL,
   extras: CreateAdapterExtras = {},
 ): Promise<AdapterWrapper> {

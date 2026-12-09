@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { FieldLabel } from '../tui/components/FieldLabel.js'
-import React, { useState } from 'react'
-import { Box, Text } from 'ink'
+import React, { useRef, useState } from 'react'
+import { Box, Text, useBoxMetrics, type DOMElement } from 'ink'
 import {
   Button,
   Card,
+  Checkbox,
+  Dropdown,
   Tabs,
   Table,
   TextInput,
@@ -32,8 +34,20 @@ import type {
 } from './protocol.js'
 import { testScopeKey, scopedMotors, stressPeriod } from './performance.js'
 import { colors } from '../tui/theme.js'
+import { ethernetTsn } from '../ethernet-tsn.js'
+import { pinHeaders, pinTable } from '../stats.js'
 
 const number = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '—')
+const pinSamplingOptions = [1, 10, 25, 50, 100, 200, 500, 1000].map(interval => ({
+  value: String(interval),
+  label: interval === 1 ? 'Each record' : `${interval} records`,
+}))
+const gateLabels = {
+  'tsn-period-us': 'Period (µs)',
+  'tsn-window-percent': 'Window (%)',
+  'tsn-guard-us': 'Guard (µs)',
+  'tsn-phase-us': 'Phase (µs)',
+}
 
 type StressUpdate = Extract<PerformanceUpdate, { kind: 'stress' }>
 
@@ -190,6 +204,7 @@ export function ScopePanel({
   width,
   updates,
   client,
+  benchPending = false,
 }: {
   adapter: AdapterInfo
   scope: TestScope
@@ -198,10 +213,12 @@ export function ScopePanel({
   width: number
   updates: Record<string, PerformanceUpdate>
   client?: StudioClient
+  benchPending?: boolean
 }) {
   const isHand = scope.dexHandKey !== undefined
   const hand = adapter.devices?.find((item) => item.kind === 'dexhand' && item.key === scope.dexHandKey)
-  const isBus = scope.busId !== undefined && !isHand
+  const isMotor = scope.motorKey !== undefined
+  const isBus = scope.busId !== undefined && !isHand && !isMotor
 
   const statistic =
     scope.busId === undefined &&
@@ -211,6 +228,16 @@ export function ScopePanel({
 
   const [tab, setTab] = useState(isHand ? 'settings' : isBus ? 'timing' : 'bench')
   const [frequency, setFrequency] = useState('1000')
+  const [samplePin, setSamplePin] = useState(false)
+  const [pinSampleEvery, setPinSampleEvery] = useState('100')
+  const [benchRowIndex, setBenchRowIndex] = useState(0)
+  const [gate, setGate] = useState('default')
+  const [gateFields, setGateFields] = useState({
+    'tsn-period-us':'1000', 'tsn-window-percent':'55', 'tsn-guard-us':'50', 'tsn-phase-us':'auto',
+  })
+  const reportBox = useRef<DOMElement>(null)
+  const reportWidth = Math.max(1, Math.floor(useBoxMetrics(reportBox).width || width - 6))
+  const dropdownWidth = Math.min(30, reportWidth)
 
   const [timing, setTiming] = useState<AdapterTiming>(() => ({
     ...adapter.timing,
@@ -226,14 +253,18 @@ export function ScopePanel({
     stress = updates[`${key}:stress`]
 
   const running = stress?.running ?? false
+  const benchBusy = benchPending || Boolean(bench?.running)
   const [selections, setSelections] = useState<{ bench?: string[]; stress?: string[] }>({})
 
-  const testTab = tab === 'stress' ? 'stress' : 'bench',
-    available = scopedMotors(adapter, scope).map((m) => m.key)
+  const testTab = tab === 'stress' ? 'stress' : 'bench'
+  const motors = scopedMotors(adapter, scope)
+  const available = motors.map(m => m.key)
 
   const selected = (selections[testTab] ?? available).filter((key) => available.includes(key))
 
-  const selector = (
+  const selector = isMotor ? (
+    <Text>{motors[0] && motorDisplayLabel(motors[0])}</Text>
+  ) : (
     <TreeSelect
       multiple
       cascade
@@ -274,10 +305,23 @@ export function ScopePanel({
   }
 
   const rows = bench?.kind === 'bench' ? bench.rows : []
+  const pinResult = rows[Math.min(benchRowIndex, rows.length - 1)]
+  const startBench = () => {
+    try {
+      const flags = new Map<string,string>()
+      if (adapter.type === 'Ethernet') {
+        if (samplePin) flags.set('pin-sample-every', pinSampleEvery)
+        if (gate !== 'default') flags.set('tsn',gate)
+        if (gate === 'on') for (const [k,v] of Object.entries(gateFields)) flags.set(k,v)
+      }
+      const tsn = ethernetTsn({flags},[adapter.type])
+      void run({type: 'bench', scope, motorKeys: selected, ...(tsn && {tsn})})
+    } catch (error) { notify((error as Error).message, {severity:'error'}) }
+  }
 
   return (
     <>
-      <Tabs
+      {!isMotor && <Tabs
         items={[
           ...(isBus ? [{ id: 'timing', label: 'Timing' }] : []),
           ...(isHand ? [{ id: 'settings', label: 'Settings' }] : [{ id: 'bench', label: 'Bench' }]),
@@ -291,7 +335,7 @@ export function ScopePanel({
 
           setTab(next)
         }}
-      />
+      />}
       {tab === 'settings' && hand ? (
         <DexHandSettings device={hand} run={run} enabled={enabled && !running} width={width} />
       ) : tab === 'statistic' && client ? (
@@ -316,21 +360,49 @@ export function ScopePanel({
         </Card>
       ) : tab === 'bench' ? (
         <Card title="Bench">
-          <Box flexDirection="column" flexShrink={0} paddingTop={1} gap={1}>
+          <Box ref={reportBox} width="100%" minWidth={0} flexDirection="column" flexShrink={0} paddingTop={1} gap={1}>
+            {adapter.type === 'Ethernet' && <>
+              <Box gap={1} alignItems="center" flexWrap="wrap">
+                <Checkbox label="PIN sampling" checked={samplePin} onChange={setSamplePin}/>
+                {samplePin && <Dropdown
+                  label=""
+                  width={dropdownWidth}
+                  value={pinSampleEvery}
+                  options={pinSamplingOptions}
+                  onChange={setPinSampleEvery}
+                />}
+              </Box>
+              <Box gap={1} flexDirection={reportWidth >= dropdownWidth + 13 ? 'row' : 'column'}>
+                <Box flexShrink={0}>
+                  <Dropdown label="TSN gate" width={dropdownWidth} value={gate} onChange={setGate} options={[
+                    {value:'default',label:'No gate request'}, {value:'on',label:'On'}, {value:'off',label:'Explicit off'},
+                  ]}/>
+                </Box>
+                {gate === 'on' && <Box gap={1} flexWrap="wrap" flexGrow={1} minWidth={0}>
+                  {(Object.keys(gateLabels) as Array<keyof typeof gateLabels>).map(field =>
+                    <Box key={field} flexDirection="column">
+                      <FieldLabel>{gateLabels[field]}</FieldLabel>
+                      <TextInput size="small" width={12} value={gateFields[field]} onChange={v=>setGateFields(old=>({...old,[field]:v}))}/>
+                    </Box>)}
+                </Box>}
+              </Box>
+            </>}
             <Box gap={1} flexWrap="wrap" alignItems="flex-end">
               {selector}
               <Button
                 size="medium"
                 variant="success"
-                label={bench?.running ? 'Testing...' : 'Start test'}
-                disabled={!enabled || running || Boolean(bench?.running) || !selected.length}
-                onPress={() => void run({ type: 'bench', scope, motorKeys: selected })}
+                label={benchBusy ? 'Testing...' : 'Start test'}
+                disabled={!enabled || running || benchBusy || !selected.length}
+                onPress={startBench}
               />
             </Box>
             <Table
               rows={rows}
+              viewportWidth={reportWidth}
               height={5}
               rowKey={(r) => String(r.periodMs)}
+              onSelect={(_, index) => setBenchRowIndex(index)}
               emptyText="No results"
               columns={[
                 { key: 'period', header: 'ms', width: 5, value: (r) => r.periodMs },
@@ -354,6 +426,11 @@ export function ScopePanel({
                 { key: 'status', header: 'Status', width: 10, value: (r) => r.status },
               ]}
             />
+            {pinResult?.pinSegments && <>
+              <FieldLabel>PIN · {pinResult.periodMs} ms</FieldLabel>
+              <Table rows={pinTable({pinSegments:pinResult.pinSegments, pinTotal:pinResult.pinTotal})} viewportWidth={reportWidth} height={8} rowKey={row=>row[0]}
+                columns={pinHeaders.map((header,i)=>({key:header,header,width:i===0?13:9,value:(row:string[])=>row[i]}))}/>
+            </>}
             {bench?.error ? <Text color={colors.danger}>{bench.error}</Text> : null}
           </Box>
         </Card>
@@ -376,7 +453,7 @@ export function ScopePanel({
                 size="medium"
                 variant="success"
                 label="Start test"
-                disabled={!enabled || running || Boolean(bench?.running) || !selected.length}
+                disabled={!enabled || running || benchBusy || !selected.length}
                 onPress={startStress}
               />
               <Button

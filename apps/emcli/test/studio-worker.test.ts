@@ -151,6 +151,16 @@ test('native Fake performance tests publish bench results and stop stress on tar
   const bench=await client.request<import('../src/studio/protocol.js').PerformanceUpdate>({type:'bench',scope:{adapterKey:scope.adapterKey}})
   assert.equal(bench.kind,'bench');assert.equal(bench.running,false)
   if(bench.kind==='bench'){assert.ok(bench.rows.length>0);assert.ok(bench.rows[0].attempts>0);assert.equal(bench.error,undefined)}
+  await client.request({type:'view',view:'batch'})
+  const motorKey=state.adapters[0].motors[0].key
+  await client.request({type:'batch-selection',motorKeys:[motorKey]})
+  const target={...scope,motorKey}
+  const single=await client.request<import('../src/studio/protocol.js').PerformanceUpdate>({
+   type:'bench',scope:target,motorKeys:[motorKey],expectedView:'batch',
+  })
+  assert.equal(single.kind,'bench');assert.deepEqual(single.scope,target)
+  assert.ok(single.kind==='bench' && single.rows.length>0 && single.rows[0].count>0 && !single.error)
+  await client.request({type:'view',view:'single'})
   await verifyImmediateControl()
  }finally{unsubscribe();await client.close();logs.dispose()}
 })

@@ -78,13 +78,14 @@ export function Table<T>({
   const id = useId()
   const [horizontal,setHorizontal]=useState(0)
   const [selected, setSelected] = useState(0)
-  const { isFocused, focus } = useSpatialFocus({ id, autoFocus, isActive: !blocked }, [...((viewportWidth!==undefined)?['left' as const,'right' as const]:[]), ...(selected > 0 ? ['up' as const] : []), ...(selected < rows.length - 1 ? ['down' as const] : [])])
+  const totalWidth = useMemo(() => columns.reduce((sum, column) => sum + column.width + 2, 0), [columns])
+
+  const contentWidth = totalWidth + 2 + (rows.length > height ? 1 : 0)
+  const maxHorizontal = Math.max(0, contentWidth - (viewportWidth ?? contentWidth))
+  const { isFocused, focus } = useSpatialFocus({ id, autoFocus, isActive: !blocked }, [...(maxHorizontal>0?['left' as const,'right' as const]:[]), ...(selected > 0 ? ['up' as const] : []), ...(selected < rows.length - 1 ? ['down' as const] : [])])
   const [offset, setOffset] = useState(0)
   const [hovered, setHovered] = useState<number | undefined>(undefined)
   useEffect(()=>{setSelected(0);setOffset(0);setHorizontal(0)},[selectionKey])
-  const totalWidth = useMemo(() => columns.reduce((sum, column) => sum + column.width + 2, 0), [columns])
-
-  const maxHorizontal=Math.max(0,totalWidth+3-(viewportWidth??totalWidth+3))
   useEffect(()=>setHorizontal(old=>Math.min(old,maxHorizontal)),[maxHorizontal])
   useEffect(()=>{
     if(sortColumn===undefined||viewportWidth===undefined)return
@@ -130,7 +131,7 @@ export function Table<T>({
     <MouseRegion onWheel={rows.length > height ? event => scroll(offset + (event.button === 'wheel-up' ? -3 : 3)) : undefined}><Box
       flexShrink={0}
       flexDirection="column"
-      width={totalWidth + 2 + (rows.length > height ? 1 : 0)}
+      width={contentWidth}
       borderBackgroundColor={colors.surface} borderStyle={isFocused ? 'bold' : 'single'}
       borderColor={isFocused ? colors.borderFocus : colors.border}
       paddingX={0}
@@ -171,7 +172,7 @@ export function Table<T>({
           </MouseRegion>
         )
       })}</Box><Scrollbar contentSize={rows.length} viewportSize={height} offset={offset} onChange={scroll} /></Box>
-    </Box></MouseRegion></Box>{maxHorizontal>0?<Scrollbar orientation="horizontal" contentSize={totalWidth+3} viewportSize={viewportWidth!} offset={horizontal} onChange={setHorizontal}/>:null}</Box>
+    </Box></MouseRegion></Box>{maxHorizontal>0?<Scrollbar orientation="horizontal" contentSize={contentWidth} viewportSize={viewportWidth!} offset={horizontal} onChange={setHorizontal}/>:null}</Box>
   )
 }
 

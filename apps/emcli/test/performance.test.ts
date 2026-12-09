@@ -24,6 +24,20 @@ test('bench publishes incremental statistics and stops at loss threshold',()=>{
  assert.equal(result.rows.length,2);assert.equal(result.rows[0].p50Us,200);assert.equal(result.rows[1].status,'Loss limit');assert.equal(result.running,false)
  assert.equal(events.length,4)
 })
+test('PIN sampling interval is forwarded independently of each Bench period', () => {
+ const calls: Array<[number, number | undefined]> = []
+ const native = {bench({periodMs, timing}: Parameters<EmcliNativeApi['bench']>[0]) {
+  calls.push([periodMs, timing?.tsn?.sample_every])
+  return {samples: [100], attempts: 500, lost: 0, probeMotorCount: 1, error: ''}
+ }} as unknown as EmcliNativeApi
+ const performance = new Performance(() => native, () => {})
+ for (const interval of [25, 200]) {
+  calls.length = 0
+  const result = performance.bench({...adapter, type: 'Ethernet'}, {adapterKey: 'a'}, undefined, {sample_every: interval})
+  assert.deepEqual(calls, [10, 5, 3, 2, 1].map(period => [period, interval]))
+  assert.deepEqual(result.rows.map(row => row.periodMs), [10, 5, 3, 2, 1])
+ }
+})
 test('stress starts once, polls, drains, and disposes on stop',()=>{
  const events:Event[]=[];let disposed=0,drain=-1
  const snapshot:NativeStressUpdate={sent:10,received:9,elapsedMs:100,measurementMs:100,drainMs:0,drainAdditional:0,outstandingBefore:1,outstandingAfter:1,motors:[],error:'',final:false}

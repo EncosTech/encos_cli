@@ -9,6 +9,7 @@ import {
   type ControlResult,
 } from '@encos/encos-driver-native'
 
+import { TSN_FLAGS } from '../ethernet-tsn.js'
 import { flagBoolean, rejectUnknownFlags, type ParsedArgs } from '../args.js'
 import { Interrupt, sleep } from '../async.js'
 import {
@@ -42,7 +43,7 @@ interface ControlPlan {
 }
 
 export async function runControl(args: ParsedArgs): Promise<number> {
-  rejectUnknownFlags(args, ['canfd', 'wait-feedback'])
+  rejectUnknownFlags(args, [...TSN_FLAGS, 'canfd', 'wait-feedback'])
   const [rawMode, targetValue, ...rawValues] = args.positionals
   if (rawMode === undefined || targetValue === undefined) {
     throw new Error('用法: emcli control [--canfd] <mode> <target> <values>')
@@ -55,8 +56,9 @@ export async function runControl(args: ParsedArgs): Promise<number> {
   const plan = parsePlan(mode, rawValues)
   const canfd = flagBoolean(args, 'canfd')
   const feedbackType = flagBoolean(args, 'wait-feedback') ? 1 : 0
-  const runtime = await openRuntime(runtimeOptionsFromArgs(args))
-  const resolved = await resolveMotorTargets(runtime, target, adapterTiming(args), LogLevel.Warn)
+  const timing = adapterTiming(args, [target.adapterType])
+  const runtime = await openRuntime(runtimeOptionsFromArgs(args), timing.tsn)
+  const resolved = await resolveMotorTargets(runtime, target, timing, LogLevel.Warn)
   const interrupt = new Interrupt()
 
   try {

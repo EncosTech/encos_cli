@@ -22,6 +22,15 @@ const compiler = process.env.CXX ?? 'g++'
 if (!existsSync(join(nodeInclude, 'node_api.h'))) {
   throw new Error(`node_api.h not found under ${nodeInclude}; set NODE_INCLUDE_DIR`)
 }
+const expected = JSON.parse(readFileSync(join(packageRoot, 'manifest.json'), 'utf8')).builtAgainstDriver
+const config = join(prefix, 'lib/cmake/encos_driver/encos_driverConfigVersion.cmake')
+const sdkVersion = existsSync(config)
+  ? readFileSync(config, 'utf8').match(/^set\(PACKAGE_VERSION "([^"]+)"\)/m)?.[1]
+  : undefined
+if (sdkVersion !== expected) {
+  throw new Error(`emcli requires Driver SDK ${expected}; found ${sdkVersion ?? 'no SDK version'} at ${prefix}. Set EMCLI_DRIVER_PREFIX to its install prefix.`)
+}
+
 const windows=process.platform==='win32'
 const driverLibrary=windows?'libencosdriver.dll.a':'libencosdriver.so'
 if (!existsSync(join(prefix, 'lib', driverLibrary))) {

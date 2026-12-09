@@ -53,7 +53,9 @@ function chunks(text: string, width: number): string[] {
 }
 function time(entry: LogEntry) {
   const date = new Date(Number.isFinite(entry.timestamp) ? entry.timestamp! : entry.receivedAt)
-  return Number.isNaN(date.getTime()) ? '--:--:--' : date.toTimeString().slice(0, 8)
+  if (Number.isNaN(date.getTime())) return '--:--:--'
+  const seconds = date.toTimeString().slice(0, 8)
+  return entry.timestamp === undefined ? seconds : seconds + '.' + String(date.getMilliseconds()).padStart(3, '0')
 }
 interface Row { entry: LogEntry; line: number; prefix: string; message: string }
 
@@ -134,7 +136,7 @@ export function LogCard({
     scroll(first < offset ? first : first >= offset + capacity ? first - capacity + 1 : offset)
   }
   const copy = (fallback?: LogEntry) => {
-    const records = anchorId !== undefined || !fallback
+    const records = !fallback || selected.size > 1
       ? entries.filter(entry => selected.has(entry.id))
       : [fallback]
     if (!records.length) return
@@ -144,7 +146,7 @@ export function LogCard({
   }
   useInput((input, key) => {
     if (key.eventType === 'release') return
-    if (key.ctrl && key.shift && input.toLowerCase() === 'c') return copy()
+    if ((key.ctrl && key.shift && input.toLowerCase() === 'c') || (input === 'y' && !key.ctrl && !key.meta)) return copy()
     if (key.upArrow) move(currentIndex - 1, key.shift)
     else if (key.downArrow) move(currentIndex + 1, key.shift)
     else if (key.pageUp || key.pageDown) {
@@ -188,7 +190,7 @@ export function LogCard({
     <MouseRegion stretch fill focusId={id} onPress={event => { if (event.button === 'right') { dragging.current = false; copy() } else if (event.button === 'left') focus(id) }}
       onWheel={event => scroll(offset + (event.button === 'wheel-up' ? -3 : 3))}>
       <Card collapsible={collapsible} collapsed={collapsed} onCollapsedChange={setCollapsed} title={cleanLogText(title).replace(/\n/g, ' ')} scrollable={false} accent={!collapsed && isFocused ? colors.borderFocus : colors.border} paddingX={1}
-        footerGap={0} footer={<Text color={colors.muted} wrap="truncate">{entries.length} entries · {following ? 'Following' : `Paused${newCount ? ` · ${newCount} new` : ''}`}</Text>}>
+        footerGap={0} footer={<Text color={colors.muted} wrap="truncate">{entries.length} entries · {following ? 'Following' : `Paused${newCount ? ` · ${newCount} new` : ''}`} · y: copy</Text>}>
         <Box flexGrow={1} flexBasis={0} minHeight={0}>
           <Box ref={viewport} flexGrow={1} flexBasis={0} minWidth={0} flexDirection="column" overflow="hidden">
             {!rows.length ? <Text color={colors.muted}>{snapshot.length ? 'No matching logs' : 'No logs'}</Text> :

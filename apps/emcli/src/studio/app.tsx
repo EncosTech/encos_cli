@@ -833,6 +833,8 @@ function StudioContent({
               />
             ) : view === 'batch' ? (
               <BatchPanel
+                updates={performance}
+                benchPending={busy === 'bench'}
                 session={session}
                 client={client}
                 run={run}
@@ -931,6 +933,7 @@ function StudioContent({
                 enabled={canAct}
                 width={pageWidth}
                 updates={performance}
+                benchPending={busy === 'bench'}
               />
             ) : (
               <Card title={activeNode?.label ?? 'Device'} scrollable={false}>

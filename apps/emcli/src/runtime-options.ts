@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { flagString, type ParsedArgs } from './args.js'
 
+import { ethernetTsn, type EthernetTsn } from './ethernet-tsn.js'
+
 export interface OpenRuntimeOptions {
   pluginPath?: string
   packageRoot?: string
@@ -13,13 +15,14 @@ export function runtimeOptionsFromArgs(args: ParsedArgs): OpenRuntimeOptions {
 }
 
 export interface AdapterTiming {
+  tsn?: EthernetTsn
   bitrate?: number
   dbitrate?: number
   sample_point?: number
   dsample_point?: number
 }
 
-export function adapterTiming(args: ParsedArgs): AdapterTiming {
+export function adapterTiming(args: ParsedArgs, adapterTypes: readonly string[] = []): AdapterTiming {
   const timing: AdapterTiming = {}
   const integer = (field: keyof AdapterTiming, option: string): number | undefined => {
     const raw = flagString(args, option)
@@ -47,13 +50,17 @@ export function adapterTiming(args: ParsedArgs): AdapterTiming {
   if (dbitrate !== undefined) timing.dbitrate = dbitrate
   if (samplePoint !== undefined) timing.sample_point = samplePoint
   if (dSamplePoint !== undefined) timing.dsample_point = dSamplePoint
+  const tsn = ethernetTsn(args, adapterTypes)
+  if (tsn !== undefined) timing.tsn = tsn
   return timing
 }
 
-export function timingExtend(timing: AdapterTiming): Record<string, number | bigint> | undefined {
+export type AdapterProfile = AdapterTiming & { buses?: Record<string, AdapterTiming> }
+
+export function timingExtend(timing: AdapterProfile): Record<string, unknown> | undefined {
   if (Object.keys(timing).length === 0) return undefined
 
-  const extend: Record<string, number | bigint> = { ...timing }
+  const extend: Record<string, unknown> = { ...timing }
 
   // Native bindings encode Number as a JSON double and BigInt as a JSON integer.
   for (const key of ['bitrate', 'dbitrate'] as const) {
@@ -62,5 +69,15 @@ export function timingExtend(timing: AdapterTiming): Record<string, number | big
     if (value !== undefined) extend[key] = BigInt(value)
   }
 
+  if (timing.buses) {
+    extend.buses = Object.fromEntries(
+      Object.entries(timing.buses).map(([bus, fields]) => [bus, timingExtend(fields) ?? {}]),
+    )
+  }
+
+  if (timing.tsn) {
+    extend.tsn = Object.fromEntries(Object.entries(timing.tsn).map(([key,value]) =>
+      [key, typeof value === 'number' ? BigInt(value) : value]))
+  }
   return extend
 }
